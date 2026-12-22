@@ -189,14 +189,14 @@ const fourPlayers = () =>
 
 /** b and c passed early, d played a red 2 and a passed on it. */
 function lateChop() {
-  const game = fourPlayers();
-  game.play('a', '3♠');
-  game.pass('b');
-  game.pass('c');
-  game.play('d', '2♥');
-  expect(game.view().chopOnly).toBe(false);
-  game.pass('a');
-  return game;
+  const round = fourPlayers();
+  round.play('a', '3♠');
+  round.pass('b');
+  round.pass('c');
+  round.play('d', '2♥');
+  expect(round.view().chopOnly).toBe(false);
+  round.pass('a');
+  return round;
 }
 
 test('a late turn allows only a chop or a pass, and goes to each passed player once', () => {
@@ -250,6 +250,37 @@ test('a player with fewer than 8 cards gets no late turn', () => {
   expect(view().turn).toBe('b');
   pass('b');
   expect(view()).toMatchObject({ turn: 'd', trick: null });
+});
+
+test('a play that leaves one player ends the round at once, with no late chop', () => {
+  const { play, pass, view } = started(
+    '3♠ 4♥ 5♥ 6♥ 7♥ 8♥ 9♠ 9♥ 10♥ J♥ K♠ K♥ A♥',
+    '3♣ 5♠ 5♣ 6♠ 6♣ 7♠ 7♣ 8♠ 8♣ 9♣ 10♣ Q♣ A♣',
+    '4♠ 4♦ 5♦ 6♦ 7♦ 8♦ 9♦ 10♦ J♦ Q♦ K♦ A♦ 2♥',
+  );
+  play('a', '3♠');
+  play('b', '3♣');
+  play('c', '4♠');
+  pass('a');
+  pass('b');
+  play('c', '4♦ 5♦ 6♦ 7♦ 8♦ 9♦ 10♦ J♦ Q♦ K♦');
+  pass('a');
+  pass('b');
+  play('c', 'A♦');
+  play('a', 'A♥');
+  pass('b');
+  pass('c');
+  for (const cards of ['4♥ 5♥ 6♥ 7♥ 8♥ 9♥ 10♥ J♥', 'K♠ K♥']) {
+    play('a', cards);
+    pass('b');
+    pass('c');
+  }
+  play('a', '9♠');
+  pass('b');
+  play('c', '2♥');
+  expect(view()).toMatchObject({ playing: false, turn: null });
+  // Places give +2, 0, -2. b also pays a 4 for the four pairs still held.
+  expect(view().results!.map((r) => [r.id, r.delta])).toEqual([['a', 6], ['c', 0], ['b', -6]]);
 });
 
 test('leaving counts as last and hands the turn on', () => {

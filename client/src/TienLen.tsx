@@ -10,6 +10,8 @@ export function TienLen({ table, you, nameOf, act }: TableProps<TienLenView>) {
   const selected = picked.filter((card) => table.hand.includes(card));
   const myTurn = table.turn === you;
   const chopOnly = myTurn && table.chopOnly;
+  // Four pairs in a row may chop out of turn.
+  const outOfTurnChop = !myTurn && selected.length === 8;
   const toggle = (card: number) => setPicked(selected.includes(card) ? selected.filter((c) => c !== card) : [...selected, card]);
 
   if (table.results) {
@@ -62,13 +64,12 @@ export function TienLen({ table, you, nameOf, act }: TableProps<TienLenView>) {
           </div>
           <div className="actions">
             <button disabled={!myTurn || !table.trick} onClick={() => void act({ type: 'pass' })}>Pass</button>
-            {/* Four pairs in a row may chop out of turn. */}
             <button
               className="primary"
-              disabled={chopOnly ? !isFourPairChop(selected, table.trick!.cards) : selected.length === 0 || (!myTurn && selected.length !== 8)}
+              disabled={chopOnly ? !isFourPairChop(selected, table.trick!.cards) : selected.length === 0 || (!myTurn && !outOfTurnChop)}
               onClick={() => void act({ type: 'play', cards: selected })}
             >
-              {chopOnly || (!myTurn && selected.length === 8) ? 'Chop' : 'Play'}
+              {chopOnly || outOfTurnChop ? 'Chop' : 'Play'}
             </button>
           </div>
         </section>
