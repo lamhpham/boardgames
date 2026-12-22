@@ -9,10 +9,11 @@ export type { BlackjackView, PokerView, TienLenView };
 
 export type TableView = TienLenView | BlackjackView | PokerView;
 
+/** Without matches, rounds simply go on while the room is open. */
 export const GAMES = {
-  tienlen: { name: 'Tien Len', seats: 4, create: (): Table<TableView> => new TienLenTable() },
-  blackjack: { name: 'Blackjack', seats: 6, create: (): Table<TableView> => new BlackjackTable() },
-  poker: { name: 'Poker', seats: 6, create: (): Table<TableView> => new PokerTable() },
+  tienlen: { name: 'Tien Len', seats: 4, hasMatches: false, create: (): Table<TableView> => new TienLenTable() },
+  blackjack: { name: 'Blackjack', seats: 6, hasMatches: true, create: (): Table<TableView> => new BlackjackTable() },
+  poker: { name: 'Poker', seats: 6, hasMatches: true, create: (): Table<TableView> => new PokerTable() },
 };
 export type GameId = keyof typeof GAMES;
 
@@ -25,7 +26,7 @@ export interface RoomView {
   players: { id: string; name: string; connected: boolean; ready: boolean }[];
   /** Why the host cannot start yet, or null. */
   startBlocked: string | null;
-  /** Time left on the current turn. */
+  /** Time left on the current turn, or before the next round is dealt. */
   msLeft: number | null;
   table: TableView | null;
 }

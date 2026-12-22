@@ -64,6 +64,24 @@ test('the same token gets its seat back, and a new one does not', async () => {
   expect((await player()).state.room).toBeNull();
 });
 
+test('every player gets the time left before the next deal, until the host deals', async () => {
+  const { a, b } = await pair();
+  const table = a.state.room!.table!;
+  if (table.game !== 'poker') throw new Error('wrong game');
+  const [turn, other] = table.turn === a.me.id ? [a, b] : [b, a];
+  expect(await turn.send('act', { type: 'fold' })).toBeNull();
+  // Answered after the result was broadcast, so the other player has it too.
+  await other.send('ready', true);
+  for (const p of [a, b]) {
+    expect(p.state.room!.table!.playing).toBe(false);
+    expect(p.state.room!.msLeft).toBeGreaterThan(10_000);
+    expect(p.state.room!.msLeft).toBeLessThanOrEqual(15_000);
+  }
+  expect(await a.send('start')).toBeNull();
+  expect(a.state.room).toMatchObject({ table: { playing: true, round: 2 } });
+  expect(a.state.room!.msLeft).toBeGreaterThan(15_000);
+});
+
 test('bad requests get an error and do not stop the server', async () => {
   const a = await player('not-a-token');
   expect(await a.send('join', 'ZZZZZZ')).toMatch('No room');
