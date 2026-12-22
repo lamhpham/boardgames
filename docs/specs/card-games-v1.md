@@ -107,6 +107,7 @@ A website where a **Player** creates a **Private Room** for Tien Len, Blackjack 
 - **Rooms:** one Game per Room, with 4 seats for Tien Len and 6 for the others. A Room closes when it has no Players.
 - **Starting Rounds:** the Host starts the first Round in a Room and the first of each Match. Later Rounds are dealt 15 seconds after the last one ends, or sooner by the Host. Readiness is needed only when no Match is in progress; a Tien Len Round that is due waits for it.
 - **Tien Len instant win:** each other Player pays the winner the last-place amount. The source rules do not cover this.
+- **Tien Len late chop:** before a trick that four pairs in a row could beat closes, each passed Player with at least 8 cards who has not passed on that exact top play gets one turn to chop or pass. It depends only on public facts, so the pause does not reveal a bomb.
 - **Blackjack doubling:** the 100-Chip limit applies to the opening bet, so doubling may reach 200.
 - **State is in memory.** There is no database, a restart ends live games, and the app must run as one instance.
 - **Stack:** TypeScript, Node, Socket.IO, React, Vite and Jest. TypeScript stays on 6.0 until the lint tools support 7.

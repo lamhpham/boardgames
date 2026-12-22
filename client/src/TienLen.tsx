@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { TienLenView } from '@cards/engine';
+import { isFourPairChop, type TienLenView } from '@cards/engine';
 import { Card, Cards } from './Card';
 import { Seat, type TableProps } from './Room';
 
@@ -9,6 +9,7 @@ export function TienLen({ table, you, nameOf, act }: TableProps<TienLenView>) {
   const [picked, setPicked] = useState<number[]>([]);
   const selected = picked.filter((card) => table.hand.includes(card));
   const myTurn = table.turn === you;
+  const chopOnly = myTurn && table.chopOnly;
   const toggle = (card: number) => setPicked(selected.includes(card) ? selected.filter((c) => c !== card) : [...selected, card]);
 
   if (table.results) {
@@ -47,6 +48,7 @@ export function TienLen({ table, you, nameOf, act }: TableProps<TienLenView>) {
           <>
             <Cards cards={table.trick.cards} />
             <p>Played by {table.trick.by === you ? 'you' : nameOf(table.trick.by)}</p>
+            {chopOnly && <p>You may chop with four pairs in a row, or pass.</p>}
           </>
         ) : (
           <p>{myTurn ? 'Lead with any set' : nameOf(table.turn ?? '') + ' leads'}{table.mustPlay !== null && ' that includes your lowest card'}</p>
@@ -63,10 +65,10 @@ export function TienLen({ table, you, nameOf, act }: TableProps<TienLenView>) {
             {/* Four pairs in a row may chop out of turn. */}
             <button
               className="primary"
-              disabled={selected.length === 0 || (!myTurn && selected.length !== 8)}
+              disabled={chopOnly ? !isFourPairChop(selected, table.trick!.cards) : selected.length === 0 || (!myTurn && selected.length !== 8)}
               onClick={() => void act({ type: 'play', cards: selected })}
             >
-              {myTurn || selected.length !== 8 ? 'Play' : 'Chop'}
+              {chopOnly || (!myTurn && selected.length === 8) ? 'Chop' : 'Play'}
             </button>
           </div>
         </section>
