@@ -1,9 +1,10 @@
+import { TURN_SECONDS, type GameId } from '@cards/engine';
 import { RECONNECT_MS, Room } from './room';
 
 beforeEach(() => jest.useFakeTimers());
 afterEach(() => jest.useRealTimers());
 
-function roomWith(game: 'tienlen' | 'poker', ...ids: string[]) {
+function roomWith(game: GameId, ...ids: string[]) {
   const room = new Room('ABCDEF', game, () => {});
   ids.forEach((id) => room.join(id, id));
   ids.slice(1).forEach((id) => room.setReady(id, true));
@@ -72,4 +73,134 @@ test('the room is empty, with no timers left, once everyone has gone', () => {
   jest.advanceTimersByTime(RECONNECT_MS);
   expect(room.players).toHaveLength(0);
   expect(jest.getTimerCount()).toBe(0);
+});
+
+/** Lets every turn run out, so the clock stands exactly at the end of the round. */
+function finishRound(room: Room) {
+  while (room.view('a').table!.playing) jest.advanceTimersByTime(TURN_SECONDS * 1000);
+}
+
+// Rounds are counted because a dealt instant win ends a Tien Len round at once.
+const roundOf = (room: Room) => room.view('a').table!.round;
+
+test.each(['tienlen', 'blackjack', 'poker'] as const)('the next %s round is dealt 15 seconds after the last one ends', (game) => {
+  const room = roomWith(game, 'a', 'b');
+  room.start('a');
+  finishRound(room);
+  expect([room.view('a').msLeft, room.view('b').msLeft]).toEqual([15_000, 15_000]);
+  jest.advanceTimersByTime(14_999);
+  expect(room.view('b').msLeft).toBe(1);
+  expect(roundOf(room)).toBe(1);
+  jest.advanceTimersByTime(1);
+  expect(roundOf(room)).toBe(2);
+});
+
+test('a Tien Len round that is due waits until everyone but the host is ready', () => {
+  const room = roomWith('tienlen', 'a', 'b');
+  room.start('a');
+  finishRound(room);
+  room.join('c', 'c');
+  jest.advanceTimersByTime(15_000);
+  expect(roundOf(room)).toBe(1);
+  expect(room.view('b')).toMatchObject({ msLeft: null, startBlocked: 'Waiting for c to be ready.' });
+  room.setReady('c', true);
+  expect(roundOf(room)).toBe(2);
+});
+
+test('a Tien Len round that is due waits for a second player', () => {
+  const room = roomWith('tienlen', 'a', 'b');
+  room.start('a');
+  room.leave('b');
+  jest.advanceTimersByTime(60_000);
+  expect(roundOf(room)).toBe(1);
+  room.join('c', 'c');
+  expect(roundOf(room)).toBe(1);
+  room.setReady('c', true);
+  expect(roundOf(room)).toBe(2);
+});
+
+test('getting ready early does not shorten the wait', () => {
+  const room = roomWith('tienlen', 'a', 'b');
+  room.start('a');
+  finishRound(room);
+  room.setReady('b', false);
+  jest.advanceTimersByTime(5000);
+  room.setReady('b', true);
+  expect(room.view('b').msLeft).toBe(10_000);
+  expect(roundOf(room)).toBe(1);
+});
+
+test.each(['blackjack', 'poker'] as const)('nothing is dealt before the first %s round or after the match ends', (game) => {
+  const room = roomWith(game, 'a', 'b', 'c');
+  jest.advanceTimersByTime(60_000);
+  expect(room.view('a')).toMatchObject({ msLeft: null, table: null });
+
+  room.start('a');
+  room.leave('b');
+  room.leave('c');
+  expect(room.view('a')).toMatchObject({ msLeft: null, table: { matchActive: false } });
+  room.join('d', 'd');
+  room.setReady('d', true);
+  jest.advanceTimersByTime(60_000);
+  expect(roundOf(room)).toBe(1);
+  expect(room.view('a').table!.playing).toBe(false);
+});
+
+test.each(['blackjack', 'poker'] as const)('a %s match that ends during the wait stops the countdown', (game) => {
+  const room = roomWith(game, 'a', 'b');
+  room.start('a');
+  finishRound(room);
+  jest.advanceTimersByTime(5000);
+  room.leave('b');
+  expect(room.view('a')).toMatchObject({ msLeft: null, table: { matchActive: false } });
+  expect(jest.getTimerCount()).toBe(0);
+});
+
+test('the host can deal at once, which cancels the countdown', () => {
+  const room = roomWith('poker', 'a', 'b');
+  room.start('a');
+  finishRound(room);
+  jest.advanceTimersByTime(5000);
+  expect(() => room.start('b')).toThrow('Only the host');
+  room.start('a');
+  expect(room.view('b')).toMatchObject({ msLeft: 20_000, table: { round: 2, playing: true } });
+  jest.advanceTimersByTime(15_000);
+  expect(room.view('b')).toMatchObject({ msLeft: 5000, table: { round: 2 } });
+});
+
+test('the countdown goes on when the host role passes, and the new host need not be ready', () => {
+  const room = roomWith('tienlen', 'a', 'b', 'c');
+  room.start('a');
+  while (room.view('b').table!.playing) jest.advanceTimersByTime(TURN_SECONDS * 1000);
+  room.setReady('b', false);
+  jest.advanceTimersByTime(5000);
+  room.leave('a');
+  expect(room.view('b')).toMatchObject({ hostId: 'b', msLeft: 10_000 });
+  jest.advanceTimersByTime(10_000);
+  expect(room.view('b').table!.round).toBe(2);
+});
+
+test('a due round is dealt when the player it waits for loses the seat', () => {
+  const room = roomWith('tienlen', 'a', 'b', 'c');
+  room.start('a');
+  finishRound(room);
+  room.setReady('c', false);
+  room.disconnected('c');
+  jest.advanceTimersByTime(RECONNECT_MS - 1);
+  expect(roundOf(room)).toBe(1);
+  jest.advanceTimersByTime(1);
+  expect(roundOf(room)).toBe(2);
+});
+
+test('no timer outlives a room that closes between rounds', () => {
+  for (const wait of [5000, 15_000]) {
+    const room = roomWith('tienlen', 'a', 'b');
+    room.start('a');
+    finishRound(room);
+    room.setReady('b', false);
+    jest.advanceTimersByTime(wait);
+    room.leave('a');
+    room.leave('b');
+    expect(jest.getTimerCount()).toBe(0);
+  }
 });

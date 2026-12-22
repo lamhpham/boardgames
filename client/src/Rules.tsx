@@ -1,5 +1,7 @@
 import type { GameId } from '@cards/engine';
 
+const MATCH_DEAL = 'The host starts each match. After that, the next round is dealt 15 seconds after the last result. The host can deal sooner.';
+
 const RULES: Record<GameId, string[]> = {
   tienlen: [
     'Everyone gets 13 cards. The first to play them all wins the round.',
@@ -10,6 +12,7 @@ const RULES: Record<GameId, string[]> = {
     'Being chopped costs 1 point for a black 2, 2 for a red 2, 3 for three pairs, 4 for four of a kind or four pairs. Holding them at the end costs the same.',
     'Four players score +3, +1, −1, −3. Three score +2, 0, −2. Two score +1, −1. If someone wins before you play a card, you lose double.',
     'A straight from 3 to A, four 2s, five pairs in a row or any six pairs win at once.',
+    'The host starts the first round. The next ones are dealt 15 seconds after the last result, once there are two players and everyone but the host is ready. The host can deal sooner.',
   ],
   blackjack: [
     'Everyone starts with 1,000 chips and plays against the dealer.',
@@ -17,6 +20,7 @@ const RULES: Record<GameId, string[]> = {
     'Get closer to 21 than the dealer without going over. Hit takes a card, stand stops, double doubles your bet for exactly one more card.',
     'The dealer stands on 17. Blackjack pays 3 to 2.',
     'You are eliminated when you run out of chips. The last player left wins, or the one with the most chips after 20 rounds.',
+    MATCH_DEAL,
   ],
   poker: [
     'Everyone starts with 1,000 chips. You get two cards of your own and share five on the table.',
@@ -24,6 +28,7 @@ const RULES: Record<GameId, string[]> = {
     'Blinds start at 5/10 and double every 5 rounds.',
     'If time runs out, you check when you can and fold when you cannot.',
     'You are eliminated when you run out of chips. The last player left wins the match.',
+    MATCH_DEAL,
   ],
 };
 
