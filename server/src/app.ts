@@ -9,6 +9,7 @@ import { Room } from './room';
 
 const CODE_LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const MAX_ROOMS = 1000;
+const CLOSE_MS = 3000;
 
 /** Rooms live only in this process, so the app must run as a single instance. */
 export function createApp() {
@@ -109,5 +110,14 @@ export function createApp() {
     }
   });
 
-  return { http, io };
+  /** Drops every connection. Rooms live in memory, so their games end here. */
+  async function close() {
+    let timer: NodeJS.Timeout | undefined;
+    const giveUp = new Promise<void>((done) => (timer = setTimeout(done, CLOSE_MS)));
+    // A client that never hangs up would keep the server open.
+    await Promise.race([io.close(), giveUp]);
+    clearTimeout(timer);
+  }
+
+  return { http, io, close };
 }
