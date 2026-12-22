@@ -76,7 +76,7 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
 .games h2 { font-size: 1.6rem; font-weight: 800; }
 .games button { margin-top: auto; }
 
-.room { display: flex; flex-direction: column; gap: 1rem; }
+.room { display: flex; flex-direction: column; gap: 1rem; max-width: 72rem; }
 .bar { display: flex; align-items: center; gap: 0.6rem; }
 .bar h1 { margin-right: auto; font-size: 1.6rem; font-weight: 800; }
 .note { font-weight: 600; }
@@ -101,7 +101,7 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
 .mine .actions { margin-top: 1rem; }
 .actions > button { flex: 1 1 6rem; max-width: 14rem; }
 .actions label { flex: 1 1 12rem; font-weight: 600; }
-.actions input { display: block; width: 100%; min-height: 2rem; accent-color: var(--dye-red); }
+.actions input { display: block; width: 100%; margin: 0; min-height: 2rem; accent-color: var(--dye-red); }
 
 .clock { position: relative; height: 2rem; border-radius: 6px; overflow: hidden; background: var(--paper); }
 .clock span { position: absolute; inset: 0 auto 0 0; background: #9fcdb2; transition: width 0.25s linear; }
@@ -128,10 +128,17 @@ dialog li { margin-bottom: 0.7rem; }
   body { border-block-width: 8px; outline: 0; }
   main { padding: 1.25rem 0.75rem 2rem; }
   .room { gap: 0.75rem; }
-  .centre { min-height: 7.5rem; --card-w: 3rem; }
-  .seats { grid-template-columns: 1fr 1fr; }
+  .centre { min-height: 6.5rem; --card-w: 3rem; }
+  .seats { grid-template-columns: 1fr 1fr; --card-w: 2rem; }
+  /* A full table is taller than a phone: drop the face-down cards and keep the actions and clock in view. */
+  .seats .cards:has(.back) { display: none; }
+  .seats li { padding-block: 0.35rem; }
+  .mine:has(> .cards) { display: flex; align-items: center; gap: 0.75rem; --card-w: 2.6rem; }
+  .mine:has(> .cards) h2 { margin: 0; }
+  .room > .clock, .room > .actions { position: sticky; bottom: 0; }
+  .room > .actions { bottom: 2rem; margin-bottom: -0.75rem; padding-block: 0.5rem 0.75rem; background: var(--straw); }
   /* Seven cards to a row, so 13 cards stay large enough to tap. */
-  .hand { --card-w: calc((100vw - 1.5rem - 6 * 0.35rem) / 7); }
-  .hand .card { padding: 0.2rem 0.3rem; }
+  .hand { display: grid; grid-template-columns: repeat(7, 1fr); }
+  .hand .card { width: auto; height: auto; aspect-ratio: 1 / 1.4; padding: 0.2rem 0.3rem; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }

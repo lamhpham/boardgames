@@ -154,6 +154,13 @@ test('leaving counts as last and hands the turn on', () => {
   expect(view().results!.map((r) => [r.id, r.delta])).toEqual([['c', 2], ['a', -2], ['b', -2]]);
 });
 
+test('a player who left and came back only watches the round', () => {
+  const { table, view } = started(LOW, PLAIN, THIRD);
+  table.leave('a');
+  expect(view().hand).toEqual([]);
+  expect(table.view('b').hand).toHaveLength(13);
+});
+
 test('random rounds always finish', () => {
   for (let game = 0; game < 300; game++) {
     const ids = ['a', 'b', 'c', 'd'].slice(0, 2 + (game % 3));

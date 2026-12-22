@@ -21,8 +21,8 @@ export function Room({ room, run, leave }: { room: RoomView & { deadline: number
     nameOf: (id: string) => room.players.find((p) => p.id === id)?.name ?? 'Player who left',
     act: (action: unknown) => run('act', action),
   };
-  const seated = !table || table.seats.some((s) => s.id === you);
-  const waitingFor = table && !seated && (table.game === 'tienlen' ? table.playing && 'round' : table.matchActive && 'match');
+  const inPlay = !table || table.seats.some((s) => s.id === you && !s.out);
+  const waitingFor = table && !inPlay && (table.game === 'tienlen' ? table.playing && 'round' : table.matchActive && 'match');
 
   return (
     <main className="room">

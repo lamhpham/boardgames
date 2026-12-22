@@ -245,6 +245,12 @@ export class PokerTable implements Table<PokerView> {
       return;
     }
     if (this.board.length === 5) {
+      // What nobody could call goes back: it was never at risk.
+      const [top, second] = [...this.seats.values()].sort((a, b) => b.paid - a.paid);
+      if (!top.folded) {
+        top.chips += top.paid - second.paid;
+        top.paid = second.paid;
+      }
       const paid = new Map([...this.seats].map(([id, s]) => [id, s.paid]));
       return this.finish(sidePots(paid, live), true);
     }

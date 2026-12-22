@@ -3,7 +3,8 @@ import { io } from 'socket.io-client';
 // "?as=2" gives a tab its own player, so one browser can test several seats.
 const tokenKey = 'player' + (new URLSearchParams(location.search).get('as') ?? '');
 
-export const socket = io({ auth: (done) => done({ token: localStorage.getItem(tokenKey) }) });
+// App connects once it is listening, or it could miss the first messages.
+export const socket = io({ autoConnect: false, auth: (done) => done({ token: localStorage.getItem(tokenKey) }) });
 socket.on('identity', ({ token }: { token: string }) => localStorage.setItem(tokenKey, token));
 
 /** Resolves to an error message, or null when it worked. */

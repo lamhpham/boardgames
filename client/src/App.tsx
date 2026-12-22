@@ -37,7 +37,7 @@ export function App() {
       setRoom(null);
     };
     const onDisconnect = () => setConnected(false);
-    socket.on('identity', onIdentity).on('room', onRoom).on('disconnect', onDisconnect);
+    socket.on('identity', onIdentity).on('room', onRoom).on('disconnect', onDisconnect).connect();
     return () => {
       socket.off('identity', onIdentity).off('room', onRoom).off('disconnect', onDisconnect);
     };
