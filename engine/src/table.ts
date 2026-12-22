@@ -4,6 +4,8 @@ import type { Card } from './cards';
 export class RuleError extends Error {}
 
 export const TURN_SECONDS = 20;
+/** The wait between a result and the automatic deal of the next round. */
+export const DEAL_SECONDS = 15;
 export const START_CHIPS = 1000;
 
 /** What a room needs from a game. A table lives as long as its room and does no I/O. */

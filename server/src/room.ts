@@ -1,5 +1,5 @@
 import { randomInt } from 'node:crypto';
-import { DECK, GAMES, RuleError, TURN_SECONDS, type GameId, type RoomView, type Table, type TableView } from '@cards/engine';
+import { DEAL_SECONDS, DECK, GAMES, RuleError, TURN_SECONDS, type GameId, type RoomView, type Table, type TableView } from '@cards/engine';
 
 export const RECONNECT_MS = 30_000;
 
@@ -26,8 +26,11 @@ export class Room {
   private hostId = '';
   private hasStarted = false;
   private step = -1;
-  private turnTimer: NodeJS.Timeout | null = null;
+  /** Runs out the current turn, or the wait before the next deal. */
+  private timer: NodeJS.Timeout | null = null;
   private deadline = 0;
+  /** The wait is over: deal as soon as nothing blocks it. */
+  private dealDue = false;
 
   constructor(
     readonly code: string,
@@ -76,9 +79,7 @@ export class Room {
     if (id !== this.hostId) throw new RuleError('Only the host can start.');
     const blocked = this.startBlocked();
     if (blocked) throw new RuleError(blocked);
-    this.table.start(this.players.map((p) => p.id), shuffledDeck());
-    this.hasStarted = true;
-    this.changed();
+    this.deal();
   }
 
   act(id: string, action: unknown) {
@@ -94,7 +95,7 @@ export class Room {
       hostId: this.hostId,
       players: this.players.map((p) => ({ id: p.id, name: p.name, ready: p.ready, connected: !p.expiry })),
       startBlocked: this.startBlocked(),
-      msLeft: this.turnTimer ? Math.max(0, this.deadline - Date.now()) : null,
+      msLeft: this.timer ? Math.max(0, this.deadline - Date.now()) : null,
       table: this.hasStarted ? this.table.view(id) : null,
     };
   }
@@ -113,19 +114,48 @@ export class Room {
     return waiting.length ? 'Waiting for ' + waiting.map((p) => p.name).join(', ') + ' to be ready.' : null;
   }
 
+  /** The first round, and the first of each match, wait for the host instead. */
+  private roundFollows() {
+    return this.hasStarted && this.players.length > 0 && (this.table.matchActive || !GAMES[this.game].hasMatches);
+  }
+
+  private deal() {
+    this.table.start(this.players.map((p) => p.id), shuffledDeck());
+    this.hasStarted = true;
+    this.changed();
+  }
+
   private changed() {
     if (this.table.step !== this.step || !this.players.length) {
       this.step = this.table.step;
-      if (this.turnTimer) clearTimeout(this.turnTimer);
-      this.turnTimer = null;
+      this.stopClock();
+      this.dealDue = false;
       if (this.table.playing && this.players.length) {
-        this.deadline = Date.now() + TURN_SECONDS * 1000;
-        this.turnTimer = setTimeout(() => {
+        this.runClock(TURN_SECONDS, () => {
           this.table.timeout();
           this.changed();
-        }, TURN_SECONDS * 1000);
+        });
+      } else if (this.roundFollows()) {
+        this.runClock(DEAL_SECONDS, () => {
+          this.timer = null;
+          this.dealDue = true;
+          this.changed();
+        });
       }
     }
+    // Leaving can end a match between rounds, which does not change the step.
+    if (!this.table.playing && !this.roundFollows()) this.stopClock();
+    if (this.dealDue && !this.startBlocked()) return this.deal();
     this.onChange(this);
+  }
+
+  private runClock(seconds: number, done: () => void) {
+    this.deadline = Date.now() + seconds * 1000;
+    this.timer = setTimeout(done, seconds * 1000);
+  }
+
+  private stopClock() {
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = null;
   }
 }

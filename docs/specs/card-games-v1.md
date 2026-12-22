@@ -105,7 +105,7 @@ A website where a **Player** creates a **Private Room** for Tien Len, Blackjack 
 - **Clock:** 20 seconds per turn. Automatic moves are: pass, or the lowest card when leading (Tien Len); the minimum bet, then stand (Blackjack); check, or else fold (Poker).
 - **Leaving:** pressing Leave acts at once and disconnection acts after 30 seconds. The Player places last in Tien Len and is Eliminated in Blackjack and Poker. Chips already in a Poker pot stay there.
 - **Rooms:** one Game per Room, with 4 seats for Tien Len and 6 for the others. A Room closes when it has no Players.
-- **Starting Rounds:** the Host starts every Round. Readiness is needed only when no Match is in progress.
+- **Starting Rounds:** the Host starts the first Round in a Room and the first of each Match. Later Rounds are dealt 15 seconds after the last one ends, or sooner by the Host. Readiness is needed only when no Match is in progress; a Tien Len Round that is due waits for it.
 - **Tien Len instant win:** each other Player pays the winner the last-place amount. The source rules do not cover this.
 - **Blackjack doubling:** the 100-Chip limit applies to the opening bet, so doubling may reach 200.
 - **State is in memory.** There is no database, a restart ends live games, and the app must run as one instance.
@@ -140,7 +140,5 @@ Still to verify or do:
 - The container has never been built, and nothing is deployed.
 - Render's free tier sleeps after 15 minutes without traffic and takes about a minute to wake. Docker support on that tier is not confirmed. A plain Node service is the fallback.
 - No real phone has been used, only a phone-sized window.
-
-Open question: a Host who is connected but away blocks the next Round for everyone. Dealing automatically after a short wait would fix it, but that has not been agreed.
 
 "Card Mat" is a placeholder name.
