@@ -21,17 +21,22 @@ export function App() {
   }, []);
 
   useEffect(() => {
+    // Only the first answer on a connection may use the link. Later ones follow a Leave, maybe in another tab.
+    let fresh = false;
     const onIdentity = (me: { name: string }) => {
+      fresh = true;
       setName(me.name);
       setConnected(true);
     };
     const onRoom = async (view: RoomView | null) => {
+      const code = fresh ? codeInUrl() : undefined;
+      fresh = false;
       if (view) {
+        if (code && code.toUpperCase() !== view.code) setError(`You still have a seat in room ${view.code}. Leave it, then open the invite link again.`);
         setPath('/r/' + view.code);
         setRoom({ ...view, deadline: view.msLeft === null ? null : Date.now() + view.msLeft });
         return;
       }
-      const code = codeInUrl();
       if (code && (await run('join', code)) === null) return;
       setPath('/');
       setRoom(null);

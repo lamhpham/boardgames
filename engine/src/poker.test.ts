@@ -101,6 +101,43 @@ test('the part of an all-in nobody could call goes back and is not a win', () =>
   expect(chips(table)).toEqual([1800, 210, 0]);
 });
 
+test('the big blind takes the button when play drops to two', () => {
+  const table = new PokerTable();
+  table.start(['a', 'b', 'c'], deckFor('K♠ K♥ Q♠ Q♥ A♠ A♥ 7♠ 2♥ 3♦ 8♣ 9♦'));
+  table.act('a', raise(1000));
+  table.act('b', fold);
+  table.act('c', call);
+  table.start([], [...DECK]);
+  expect(table.view('b')).toMatchObject({ button: 'c', turn: 'c' });
+  expect(table.view('b').seats.map((s) => s.bet)).toEqual([0, 10, 5]);
+});
+
+test.each([
+  ['add up to a full raise', 205, { min: 595, max: 2310 }],
+  ['stay below a full raise', 210, null],
+])('short all-ins that %s decide whether the raiser may raise again', (_, to, expected) => {
+  const table = new PokerTable();
+  table.start(['a', 'b', 'c', 'd'], deckFor('K♠ K♥ Q♠ Q♥ J♠ J♥ A♠ A♥ 7♠ 2♥ 3♦ 8♣ 9♦'));
+  table.act('d', raise(600));
+  table.act('a', call);
+  table.act('b', call);
+  table.act('c', fold);
+  table.act('b', check);
+  table.act('d', raise(100));
+  table.act('a', call);
+  table.act('b', fold);
+  for (const id of ['d', 'a', 'd', 'a']) table.act(id, check);
+  expect(chips(table)).toEqual([300, 400, 990, 2310]);
+
+  table.start([], [...DECK]);
+  for (const id of ['a', 'b', 'c']) table.act(id, call);
+  table.act('d', raise(to));
+  table.act('a', raise(300));
+  table.act('b', raise(400));
+  table.act('c', call);
+  expect(table.view('d').options).toEqual({ toCall: 400 - to, raise: expected });
+});
+
 test('winning by folds does not show the cards', () => {
   const table = new PokerTable();
   table.start(['a', 'b'], [...DECK]);
@@ -121,8 +158,8 @@ test('a leaver folds, their bet stays in, and they are eliminated', () => {
 });
 
 test('random matches finish and never create or lose chips', () => {
-  for (let game = 0; game < 60; game++) {
-    const ids = ['a', 'b', 'c', 'd', 'e', 'f'].slice(0, 2 + (game % 5));
+  for (let match = 0; match < 60; match++) {
+    const ids = ['a', 'b', 'c', 'd', 'e', 'f'].slice(0, 2 + (match % 5));
     const table = new PokerTable();
     for (let round = 0; round === 0 || table.matchActive; round++) {
       if (round > 300) throw new Error('Match never ends');

@@ -91,6 +91,7 @@ export class PokerTable implements Table<PokerView> {
   private deck: Card[] = [];
   private board: Card[] = [];
   private button: string | null = null;
+  private lastBig: string | null = null;
   private turn: string | null = null;
   private current = 0;
   private minRaise = 0;
@@ -105,7 +106,7 @@ export class PokerTable implements Table<PokerView> {
       this.matchActive = true;
       this.final = null;
       this.round = 0;
-      this.button = null;
+      this.button = this.lastBig = null;
       this.seats = new Map(
         ids.map((id) => [id, { chips: START_CHIPS, bet: 0, paid: 0, cards: [], folded: false, out: false }]),
       );
@@ -120,8 +121,12 @@ export class PokerTable implements Table<PokerView> {
 
     const next = (from: string) => seatsAfter([...this.seats.keys()], from).find((id) => !this.seat(id).out)!;
     this.button = this.button ? next(this.button) : this.live()[0];
-    const small = this.live().length === 2 ? this.button : next(this.button);
+    const headsUp = this.live().length === 2;
+    // Nobody posts the big blind twice in a row when play drops to two.
+    if (headsUp && next(this.button) === this.lastBig) this.button = this.lastBig;
+    const small = headsUp ? this.button : next(this.button);
     const big = next(small);
+    this.lastBig = big;
     const blinds = blindsFor(this.round);
     this.pay(small, blinds.small);
     this.pay(big, blinds.big);
@@ -223,7 +228,9 @@ export class PokerTable implements Table<PokerView> {
     const toCall = Math.min(seat.chips, this.current - seat.bet);
     const max = seat.bet + seat.chips;
     const someoneCanAnswer = this.live().some((other) => other !== id && this.seat(other).chips > 0);
-    const canRaise = max > this.current && !this.acted.has(id) && someoneCanAnswer;
+    // Several short all-ins can add up to a full raise, which lets an earlier player raise again.
+    const mayReopen = !this.acted.has(id) || this.current - seat.bet >= this.minRaise;
+    const canRaise = max > this.current && mayReopen && someoneCanAnswer;
     return { toCall, raise: canRaise ? { min: Math.min(this.current + this.minRaise, max), max } : null };
   }
 

@@ -21,7 +21,8 @@ export function Room({ room, run, leave }: { room: RoomView & { deadline: number
     nameOf: (id: string) => room.players.find((p) => p.id === id)?.name ?? 'Player who left',
     act: (action: unknown) => run('act', action),
   };
-  const inPlay = !table || table.seats.some((s) => s.id === you && !s.out);
+  // In Tien Len, "out" also covers players who finished the round, and they did play.
+  const inPlay = !table || table.seats.some((s) => s.id === you && !('left' in s ? s.left : s.out));
   const waitingFor = table && !inPlay && (table.game === 'tienlen' ? table.playing && 'round' : table.matchActive && 'match');
 
   return (
@@ -43,7 +44,7 @@ export function Room({ room, run, leave }: { room: RoomView & { deadline: number
           ? <Clock deadline={room.deadline} total={TURN_SECONDS} />
           : <Clock deadline={room.deadline} total={DEAL_SECONDS} label="Next round in " />
       )}
-      {!table?.playing && <Lobby room={room} run={run} />}
+      {!table?.playing && <RoomPanel room={room} run={run} />}
       <dialog ref={rules} aria-label="Rules">
         <Rules game={room.game} />
         <form method="dialog"><button className="primary">Close rules</button></form>
@@ -67,13 +68,13 @@ function Clock({ deadline, total, label = '' }: { deadline: number; total: numbe
   );
 }
 
-function Lobby({ room, run }: { room: RoomView; run: Run }) {
+function RoomPanel({ room, run }: { room: RoomView; run: Run }) {
   const [copied, setCopied] = useState(false);
   const { table, you, hostId } = room;
   const me = room.players.find((p) => p.id === you)!;
   const hostName = room.players.find((p) => p.id === hostId)?.name;
   const midMatch = table !== null && table.game !== 'tienlen' && table.matchActive;
-  const startLabel = midMatch ? 'Deal next round' : !table ? 'Start game' : table.game === 'tienlen' ? 'Deal next round' : 'Start new match';
+  const startLabel = midMatch ? 'Deal next round' : !table ? (GAMES[room.game].hasMatches ? 'Start match' : 'Start round') : table.game === 'tienlen' ? 'Deal next round' : 'Start new match';
   const link = location.origin + '/r/' + room.code;
 
   async function copy() {
@@ -88,7 +89,7 @@ function Lobby({ room, run }: { room: RoomView; run: Run }) {
   }
 
   return (
-    <section className="lobby" aria-label="Room">
+    <section className="room-panel" aria-label="Room">
       <div className="invite">
         <p>Room code <strong>{room.code}</strong></p>
         <button onClick={() => void copy()}>{copied ? 'Link copied' : 'Copy invite link'}</button>

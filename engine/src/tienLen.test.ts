@@ -154,16 +154,48 @@ test('leaving counts as last and hands the turn on', () => {
   expect(view().results!.map((r) => [r.id, r.delta])).toEqual([['c', 2], ['a', -2], ['b', -2]]);
 });
 
+test('a leaver is placed behind a player who never played', () => {
+  const { table, play, pass, view } = started('3♠ 4♠ 5♠ 6♠ 7♠ 8♠ 9♠ 10♠ J♠ Q♠ K♠ K♣ K♦', PLAIN.replace('K♣', 'J♥'), '3♦ 3♥ 4♥ 5♥ 6♥ 7♥ 8♥ 9♦ 10♥ J♦ K♥ A♦ A♥');
+  table.leave('b');
+  play('a', '3♠ 4♠ 5♠ 6♠ 7♠ 8♠ 9♠ 10♠ J♠ Q♠');
+  pass('c');
+  play('a', 'K♠ K♣ K♦');
+  expect(view().results!.map((r) => [r.id, r.place, r.delta])).toEqual([['a', 1, 2], ['c', 2, -4], ['b', 3, -2]]);
+});
+
 test('a player who left and came back only watches the round', () => {
   const { table, view } = started(LOW, PLAIN, THIRD);
   table.leave('a');
   expect(view().hand).toEqual([]);
+  expect(view().seats.map((s) => s.left)).toEqual([true, false, false]);
   expect(table.view('b').hand).toHaveLength(13);
 });
 
+test('a player who finishes first is out but has not left', () => {
+  const { play, pass, view } = started(
+    '3♠ 4♠ 5♠ 6♠ 7♠ 8♠ 9♠ 10♠ J♠ Q♠ K♠ K♣ K♦',
+    '3♣ 4♦ 5♦ 6♦ 8♣ 8♦ 9♥ 10♣ J♥ Q♣ Q♦ A♣ A♥',
+    '3♦ 3♥ 4♥ 5♥ 6♥ 7♥ 8♥ 9♦ 10♥ J♦ K♥ A♦ 2♥',
+  );
+  play('a', '3♠');
+  play('b', '4♦');
+  play('c', '5♥');
+  pass('a');
+  pass('b');
+  play('c', '3♦');
+  for (const cards of ['K♠', '4♠ 5♠ 6♠ 7♠ 8♠ 9♠ 10♠ J♠ Q♠']) {
+    play('a', cards);
+    pass('b');
+    pass('c');
+  }
+  play('a', 'K♣ K♦');
+  expect(view().playing).toBe(true);
+  expect(view().seats[0]).toMatchObject({ out: true, left: false });
+});
+
 test('random rounds always finish', () => {
-  for (let game = 0; game < 300; game++) {
-    const ids = ['a', 'b', 'c', 'd'].slice(0, 2 + (game % 3));
+  for (let round = 0; round < 300; round++) {
+    const ids = ['a', 'b', 'c', 'd'].slice(0, 2 + (round % 3));
     const deck = [...DECK].sort(() => Math.random() - 0.5);
     const table = new TienLenTable();
     table.start(ids, deck);

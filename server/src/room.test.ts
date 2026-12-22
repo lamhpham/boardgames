@@ -19,7 +19,8 @@ test('only the host starts, once everyone is ready', () => {
   room.setReady('b', true);
   expect(() => room.start('b')).toThrow('Only the host');
   room.start('a');
-  expect(room.view('a').table!.playing).toBe(true);
+  // A dealt instant win ends the round at once, so check the round and not "playing".
+  expect(room.view('a').table!.round).toBe(1);
 });
 
 test('a room has a seat limit', () => {
