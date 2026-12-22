@@ -1,4 +1,4 @@
-import type { AddressInfo } from 'node:net';
+import { createConnection, type AddressInfo } from 'node:net';
 import type { RoomView } from '@cards/engine';
 import { io as connect, type Socket } from 'socket.io-client';
 import { createApp } from './app';
@@ -62,6 +62,24 @@ test('the same token gets its seat back, and a new one does not', async () => {
   expect(back.me.name).toBe(b.me.name);
   expect(back.state.room!.code).toBe(a.state.room!.code);
   expect((await player()).state.room).toBeNull();
+});
+
+test('closing the app disconnects every player, even with a stalled connection', async () => {
+  const players = [await player(), await player()];
+  const dropped = Promise.all(players.map((p) => new Promise((done) => p.socket.once('disconnect', done))));
+  // Never finishes its request, so the HTTP server alone would wait for it.
+  const stalled = createConnection((app.http.address() as AddressInfo).port, 'localhost');
+  stalled.on('error', () => {});
+  await new Promise<void>((done) => stalled.write('GET / HTTP/1.1\r\n', () => done()));
+
+  const began = Date.now();
+  try {
+    await app.close();
+    await dropped;
+  } finally {
+    stalled.destroy();
+  }
+  expect(Date.now() - began).toBeLessThan(4000);
 });
 
 test('bad requests get an error and do not stop the server', async () => {
