@@ -139,7 +139,6 @@ Still to verify or do:
 
 - The container has never been built, and nothing is deployed.
 - Render's free tier sleeps after 15 minutes without traffic and takes about a minute to wake. Docker support on that tier is not confirmed. A plain Node service is the fallback.
-- Three or more Players have been tested in the engine and the Room, but not in the browser.
 - No real phone has been used, only a phone-sized window.
 
 Open question: a Host who is connected but away blocks the next Round for everyone. Dealing automatically after a short wait would fix it, but that has not been agreed.

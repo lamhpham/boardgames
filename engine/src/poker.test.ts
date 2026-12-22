@@ -83,6 +83,24 @@ test('all in runs out the board and ends the match', () => {
   expect(chips(table)).toEqual([2000, 0]);
 });
 
+test('the part of an all-in nobody could call goes back and is not a win', () => {
+  const table = new PokerTable();
+  table.start(['a', 'b', 'c'], deckFor('K♠ K♥ A♠ A♥ Q♠ Q♥ 7♠ 2♥ 3♦ 8♣ 9♦'));
+  table.leave('c');
+  table.act('a', raise(100));
+  table.act('b', call);
+  for (let street = 0; street < 3; street++) {
+    table.act('b', check);
+    table.act('a', check);
+  }
+  // b now has 1110 chips and a has 900.
+  table.start([], deckFor('K♠ K♥ Q♠ Q♥ 7♠ 2♥ 3♦ 8♣ 9♦'));
+  table.act('b', raise(1110));
+  table.act('a', call);
+  expect(table.view('b')).toMatchObject({ pot: 1800, results: [{ id: 'a', won: 1800, hand: 'Pair' }] });
+  expect(chips(table)).toEqual([1800, 210, 0]);
+});
+
 test('winning by folds does not show the cards', () => {
   const table = new PokerTable();
   table.start(['a', 'b'], [...DECK]);

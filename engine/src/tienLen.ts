@@ -180,7 +180,7 @@ export class TienLenTable implements Table<TienLenView> {
       playing: this.playing,
       round: this.round,
       turn: this.turn,
-      hand: this.playing ? this.hand(viewer) : [],
+      hand: this.playing && !this.leavers.includes(viewer) ? this.hand(viewer) : [],
       seats: this.order.map((id) => ({
         id,
         cards: this.hand(id).length,
