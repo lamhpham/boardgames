@@ -1,0 +1,147 @@
+# Card games for friends, v1
+
+Published as https://github.com/lamhpham/boardgames/issues/1. Terms in bold are defined in `GLOSSARY.md`.
+
+A working prototype covers every user story below except 48 and 49. "Further Notes" lists what is still unverified.
+
+## Problem Statement
+
+I want to play card games online with my friends in real time. Existing sites such as dautri.com surround that with public rooms, ranking, world chat and accounts. I want to pick a game, send a link and start playing, on whatever device each of us has.
+
+## Solution
+
+A website where a **Player** creates a **Private Room** for Tien Len, Blackjack or Poker and shares its **Room Code** or invite link. Friends join without an account, each with a random name. The server runs the rules, keeps every **Hand** secret, limits each turn to 20 seconds, and holds a dropped Player's seat for 30 seconds.
+
+## User Stories
+
+### Rooms
+
+1. As a Player, I want to create a Room by choosing a Game, so that I can start quickly.
+2. As a Player, I want a random name without signing up, so that I can play at once.
+3. As a Host, I want a Room Code, so that I can read it out to friends.
+4. As a Host, I want to copy an invite link, so that friends join in one tap.
+5. As a Player, I want to join by code or link, so that I reach the right Room.
+6. As a Player, I want a clear message when a code is wrong, the Room has closed or it is full, so that I know what to do.
+7. As a Host, I want my Room to be reachable only by code or link, so that strangers do not find it.
+8. As a Player, I want to see who is seated, who is the Host and who is ready, so that I know what we are waiting for.
+9. As a Player, I want to say I am ready or not ready, so that the first Round does not start without me.
+10. As a Host, I want to start only with at least two Players and everyone else ready, so that nobody is caught out.
+11. As a Player, I want to read the rules inside the Room, so that I can check them while playing.
+12. As a Player, I want to leave a Room, with a warning during play, so that I do not lose my seat by accident.
+13. As a Player, I want the Host role to pass to the next connected Player when the Host leaves or times out, so that the Room can go on.
+
+### Turns and connection
+
+14. As a Player, I want to see whose turn it is and how much time is left, so that I can follow the play.
+15. As a Player, I want a safe automatic move when someone runs out of time, so that nobody blocks the table.
+16. As a Player, I want my seat, Hand and score back after a refresh or a short disconnection, so that a bad connection does not end my game.
+17. As a Player, I want to see who is reconnecting, so that I understand a delay.
+18. As a Player, I want a seat to be freed after 30 seconds of disconnection, so that the Room is not stuck.
+19. As a Player, I want nobody else to be able to see my Hand, even with browser tools, so that play is fair.
+20. As a Player, I want illegal moves refused with a reason, so that I can correct them.
+21. As a Spectator, I want to watch without seeing hidden cards, so that I can follow until I may play.
+
+### Tien Len
+
+22. As a Player, I want 13 sorted cards, so that I can plan my plays.
+23. As a Player, I want the holder of the lowest card to open the first Round with it, and the previous winner to open later ones, so that the order follows the usual rules.
+24. As a Player, I want to play singles, pairs, triples, fours, straights and runs of pairs, so that the full game is available.
+25. As a Player, I want to pass and stay out until the next trick, so that play follows the usual rules.
+26. As a Player, I want to chop 2s with bombs and be paid for it, so that holding bombs matters.
+27. As a Player, I want four pairs in a row to chop out of turn, so that the southern rule is kept.
+28. As a Player, I want instant-win Hands recognised at the deal, so that I do not have to claim them.
+29. As a Player, I want penalties for held 2s and bombs, and double loss for playing no cards, so that the risks are real.
+30. As a Player, I want Points to add up across Rounds, so that we can compare over an evening.
+31. As a late arrival, I want to play from the next Round, so that I do not wait long.
+
+### Blackjack
+
+32. As a Player, I want everyone to start a **Match** with 1,000 **Chips**, so that it is fair.
+33. As a Player, I want to bet 10 to 100 Chips each Round, so that I can manage my risk.
+34. As a Player, I want to hit, stand or double, so that I have real choices.
+35. As a Player, I want an automatic dealer that stands on 17, so that nobody has to deal.
+36. As a Player, I want blackjack to pay 3 to 2, so that it feels special.
+37. As a Player, I want the Match to end when one Player has Chips left, or after 20 Rounds with the most Chips winning, so that it always ends.
+38. As a Player, I want a tie to be a draw, so that the result is honest.
+
+### Poker
+
+39. As a Player, I want no-limit Texas Hold'em, so that I play the version I know.
+40. As a Player, I want to fold, check, call, raise or go all in, so that I can play fully.
+41. As a Player, I want correct side pots, so that all-ins of different sizes pay fairly.
+42. As a Player, I want blinds from 5/10 that double every 5 Rounds, so that the Match ends.
+43. As a Player, I want cards shown at a showdown but not after everyone else folds, so that bluffs stay secret.
+44. As an **Eliminated** Player, I want to keep watching, so that I can stay with my friends.
+45. As a late arrival, I want to join when the Match ends, so that nobody enters with an unfair stack.
+
+### Devices and hosting
+
+46. As a phone Player, I want cards large enough to tap, so that I do not misplay.
+47. As a desktop Player, I want a layout that uses the wider screen, so that everything is visible at once.
+48. As a Host, I want the site on a public address, so that friends outside my network can join.
+49. As the owner, I want hosting to be free, so that a hobby project costs nothing.
+
+## Implementation Decisions
+
+- **Three modules:** an engine with the rules and no I/O, a server with Rooms, clocks and connections, and a web client. They share types.
+- **One table interface.** Every Game implements it, so the server knows nothing about specific rules. From the prototype:
+
+  ```ts
+  interface Table<View> {
+    readonly playing: boolean;      // from the deal until the result
+    readonly matchActive: boolean;  // an unfinished match, also between rounds
+    readonly step: number;          // changes when the turn clock must restart
+    start(ids: string[], deck: Card[]): void;
+    act(id: string, action: unknown): void;
+    timeout(): void;                // plays the safe automatic move
+    leave(id: string): void;
+    view(viewer: string): View;     // only what this viewer may see
+  }
+  ```
+
+- **The server decides everything.** Clients send intentions, and each Player receives only their own view. The server shuffles with a cryptographic random source.
+- **Client messages:** create, join, leave, ready, start and act. Each is answered with an error message or nothing. The server sends an identity on connection and a full Room view after every change.
+- **Identity:** the browser keeps a secret token issued by the server. The public id and random name are derived from it, so the server stores no accounts.
+- **Clock:** 20 seconds per turn. Automatic moves are: pass, or the lowest card when leading (Tien Len); the minimum bet, then stand (Blackjack); check, or else fold (Poker).
+- **Leaving:** pressing Leave acts at once and disconnection acts after 30 seconds. The Player places last in Tien Len and is Eliminated in Blackjack and Poker. Chips already in a Poker pot stay there.
+- **Rooms:** one Game per Room, with 4 seats for Tien Len and 6 for the others. A Room closes when it has no Players.
+- **Starting Rounds:** the Host starts every Round. Readiness is needed only when no Match is in progress.
+- **Tien Len instant win:** each other Player pays the winner the last-place amount. The source rules do not cover this.
+- **Blackjack doubling:** the 100-Chip limit applies to the opening bet, so doubling may reach 200.
+- **State is in memory.** There is no database, a restart ends live games, and the app must run as one instance.
+- **Stack:** TypeScript, Node, Socket.IO, React, Vite and Jest. TypeScript stays on 6.0 until the lint tools support 7.
+- **Hosting:** one container that serves both client and server, intended for Render's free tier. Vercel was rejected because its Hobby plan closes connections after 5 minutes and may put one Room's Players on different instances.
+
+## Testing Decisions
+
+- A good test drives behaviour through a public interface and checks what a Player would see. It does not inspect private state.
+- **Seam 1, the running server:** real Socket.IO clients against a server on a free port. Covers joining, secrecy of Hands, reconnecting and bad requests.
+- **Seam 2, the table interface:** a known deck, then moves, then the view. Covers the rules, which are too many and too dependent on exact cards to test through the network.
+- Both seams exist in the prototype. Room timing (30-second seats, 20-second turns) is tested on the Room itself with fake timers, because waiting in real time would be slow.
+- Small rule functions, such as Hand ranking, side pots and set recognition, have table-driven tests.
+- Random play-throughs check that Tien Len Rounds and Poker Matches always end, and that Poker never creates or loses Chips when nobody leaves.
+- The client has no automated tests. It was checked by hand with Playwright.
+
+## Out of Scope
+
+- Public Rooms, matchmaking, ranking and leaderboards
+- Accounts, chosen names, friends lists and match history
+- Chat, voice and emoji
+- A database, or games that survive a restart
+- Real money in any form
+- Blackjack split and insurance, and a Player acting as dealer (xì dách)
+- Changing Game within a Room
+- Languages other than English, and native apps
+
+## Further Notes
+
+Still to verify or do:
+
+- The container has never been built, and nothing is deployed.
+- Render's free tier sleeps after 15 minutes without traffic and takes about a minute to wake. Docker support on that tier is not confirmed. A plain Node service is the fallback.
+- Three or more Players have been tested in the engine and the Room, but not in the browser.
+- No real phone has been used, only a phone-sized window.
+
+Open question: a Host who is connected but away blocks the next Round for everyone. Dealing automatically after a short wait would fix it, but that has not been agreed.
+
+"Card Mat" is a placeholder name.

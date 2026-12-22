@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><title>Card game app sketch</title>
+<style>
+*{box-sizing:border-box}body{margin:0;padding:28px;width:1320px;font:15px/1.4 "Segoe UI",sans-serif;background:#f4f1ea;color:#222}
+h1{margin:0 0 4px}p{margin:4px 0}.grid{display:grid;grid-template-columns:1fr 1fr;gap:26px;margin-top:20px}
+.screen{border:2px solid #222;border-radius:10px;background:#fff;height:440px;display:flex;flex-direction:column;overflow:hidden}
+h2{font-size:17px;margin:0 0 8px}.bar{border-bottom:2px solid #222;padding:8px 14px;display:flex;justify-content:space-between}
+.body{flex:1;padding:16px;display:flex;flex-direction:column;gap:12px}.row{display:flex;gap:10px;align-items:center}
+.box{border:1.5px solid #555;border-radius:6px;padding:8px 12px}.dash{border-style:dashed;color:#666}.btn{border:2px solid #222;border-radius:6px;padding:7px 14px;font-weight:600;background:#eee}
+.main{background:#ffd978}.grow{flex:1}.center{justify-content:center;text-align:center}.felt{background:#dcebdd}
+.card{display:inline-block;width:42px;height:60px;border:1.5px solid #222;border-radius:5px;background:#fff;padding:4px;font-weight:600}.red{color:#b3261e}.up{transform:translateY(-12px);background:#fff3cf}
+.note{margin-top:7px;font-size:13px;color:#555}table{border-collapse:collapse;width:100%}td,th{border-bottom:1px solid #aaa;padding:9px;text-align:left}
+</style>
+<h1>Card games for friends: sketch</h1>
+<p>Draft for discussion. Flow: Home, then Waiting room, Table, Results, and the next round in the same room. An invite link opens the waiting room directly.</p>
+<div class="grid">
+<section><h2>1. Home</h2><div class="screen"><div class="bar"><b>Logo</b><span>You are: Quick Fox 83</span></div><div class="body">
+<div class="row"><div class="box dash grow">Room code</div><div class="btn">Join</div></div>
+<b>Pick a game to create a room</b>
+<div class="row"><div class="box grow"><b>Tien Len</b></div><div class="box grow"><b>Blackjack</b></div><div class="box grow"><b>Poker</b></div></div>
+<div class="box"><b>Create room</b> (after picking a game)<p>Turn time: 20 seconds</p><div class="btn main" style="display:inline-block">Create room</div></div>
+</div></div><p class="note">Two actions only: create or join. No account needed: each player gets a random name.</p></section>
+<section><h2>2. Waiting room</h2><div class="screen felt"><div class="bar"><b>Tien Len</b><span>Private room, 3/4</span></div><div class="body">
+<div class="box">Lam (host)</div><div class="box">Friend A: ready</div><div class="box">Friend B: not ready</div><div class="box dash">Empty seat</div>
+<div class="row"><div class="box grow">Code: <b>K7M2QX</b></div><div class="btn">Copy invite link</div></div>
+<div class="row"><div class="btn">Leave</div><div class="btn">Rules</div><div class="grow"></div><div class="btn main">Start (host) / Ready (guest)</div></div>
+</div></div><p class="note">Start is enabled with at least 2 players and everyone ready.</p></section>
+<section><h2>3. Table (Tien Len shown)</h2><div class="screen felt"><div class="bar"><span>Friend A: 9 cards</span><span>Friend B: 11 cards</span><span>Friend C: 4 cards, passed</span></div><div class="body center">
+<div>Current trick, played by Friend A</div><div><span class="card">8♠</span> <span class="card red">8♦</span></div>
+<div><b>Your turn: 14 seconds</b></div>
+<div style="margin-top:18px"><span class="card">3♠</span> <span class="card">5♣</span> <span class="card red">6♥</span> <span class="card up">J♠</span> <span class="card red up">J♥</span> <span class="card">Q♣</span> <span class="card red">A♦</span> <span class="card red">2♥</span></div>
+<div class="row center"><div class="btn">Sort</div><div class="btn">Pass</div><div class="btn main">Play</div></div>
+</div></div><p class="note">Tap cards to select. The server checks every play and sends each player only their own hand.</p></section>
+<section><h2>4. Results</h2><div class="screen"><div class="bar"><b>Round 3 finished</b><span>Room K7M2QX</span></div><div class="body">
+<table><tr><th>Place</th><th>Player</th><th>This round</th><th>Room total</th></tr><tr><td>1</td><td>Friend C</td><td>+3</td><td>+5</td></tr><tr><td>2</td><td>Lam</td><td>+1</td><td>+2</td></tr><tr><td>3</td><td>Friend A</td><td>-1</td><td>-3</td></tr><tr><td>4</td><td>Friend B</td><td>-3</td><td>-4</td></tr></table>
+<div class="grow"></div><div class="row"><div class="btn">Leave</div><div class="grow"></div><div class="btn main">Play again</div></div>
+</div></div><p class="note">Scores add up while the room is open.</p></section>
+</div></html>

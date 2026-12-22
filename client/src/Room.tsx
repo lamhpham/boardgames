@@ -1,0 +1,125 @@
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { GAMES, TURN_SECONDS, type RoomView } from '@cards/engine';
+import type { Run } from './App';
+import { Blackjack } from './Blackjack';
+import { Poker } from './Poker';
+import { Rules } from './Rules';
+import { TienLen } from './TienLen';
+
+export interface TableProps<View> {
+  table: View;
+  you: string;
+  nameOf: (id: string) => string;
+  act: (action: unknown) => Promise<string | null>;
+}
+
+export function Room({ room, run, leave }: { room: RoomView & { deadline: number | null }; run: Run; leave: () => void }) {
+  const { table, you } = room;
+  const rules = useRef<HTMLDialogElement>(null);
+  const props = {
+    you,
+    nameOf: (id: string) => room.players.find((p) => p.id === id)?.name ?? 'Player who left',
+    act: (action: unknown) => run('act', action),
+  };
+  const seated = !table || table.seats.some((s) => s.id === you);
+  const waitingFor = table && !seated && (table.game === 'tienlen' ? table.playing && 'round' : table.matchActive && 'match');
+
+  return (
+    <main className="room">
+      <header className="bar">
+        <h1>{GAMES[room.game].name}</h1>
+        <button onClick={() => rules.current?.showModal()}>Rules</button>
+        <button onClick={leave}>Leave</button>
+      </header>
+      {waitingFor && <p className="note">You are watching. You join when this {waitingFor} ends.</p>}
+      {room.players.some((p) => !p.connected) && (
+        <p className="note">Reconnecting: {room.players.filter((p) => !p.connected).map((p) => p.name).join(', ')}</p>
+      )}
+      {table?.game === 'tienlen' && <TienLen {...props} table={table} />}
+      {table?.game === 'blackjack' && <Blackjack {...props} table={table} />}
+      {table?.game === 'poker' && <Poker {...props} table={table} />}
+      {table?.playing ? room.deadline !== null && <Clock deadline={room.deadline} /> : <Lobby room={room} run={run} />}
+      <dialog ref={rules} aria-label="Rules">
+        <Rules game={room.game} />
+        <form method="dialog"><button className="primary">Close rules</button></form>
+      </dialog>
+    </main>
+  );
+}
+
+function Clock({ deadline }: { deadline: number }) {
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 250);
+    return () => clearInterval(timer);
+  }, []);
+  const seconds = Math.min(TURN_SECONDS, Math.max(0, (deadline - now) / 1000));
+  return (
+    <div className="clock" role="timer">
+      <span style={{ width: (seconds / TURN_SECONDS) * 100 + '%' }} />
+      <b>{Math.ceil(seconds)} seconds</b>
+    </div>
+  );
+}
+
+function Lobby({ room, run }: { room: RoomView; run: Run }) {
+  const [copied, setCopied] = useState(false);
+  const { table, you, hostId } = room;
+  const me = room.players.find((p) => p.id === you)!;
+  const midMatch = table !== null && table.game !== 'tienlen' && table.matchActive;
+  const startLabel = midMatch ? 'Deal next round' : !table ? 'Start game' : table.game === 'tienlen' ? 'Deal next round' : 'Start new match';
+  const link = location.origin + '/r/' + room.code;
+
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(link);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      // Clipboard access needs HTTPS or localhost.
+      prompt('Copy this link', link);
+    }
+  }
+
+  return (
+    <section className="lobby" aria-label="Room">
+      <div className="invite">
+        <p>Room code <strong>{room.code}</strong></p>
+        <button onClick={() => void copy()}>{copied ? 'Link copied' : 'Copy invite link'}</button>
+      </div>
+      {!midMatch && (
+        <ul>
+          {room.players.map((p) => (
+            <li key={p.id}>
+              <span>{p.name}{p.id === you && ' (you)'}</span>
+              <span>{p.id === hostId ? 'Host' : p.ready ? 'Ready' : 'Not ready'}</span>
+            </li>
+          ))}
+          {Array.from({ length: GAMES[room.game].seats - room.players.length }, (_, i) => <li key={i} className="empty">Empty seat</li>)}
+        </ul>
+      )}
+      {you === hostId ? (
+        <>
+          <button className="primary" disabled={room.startBlocked !== null} onClick={() => void run('start')}>{startLabel}</button>
+          {room.startBlocked && <p>{room.startBlocked}</p>}
+        </>
+      ) : midMatch || me.ready ? (
+        <>
+          <p>Waiting for {room.players.find((p) => p.id === hostId)?.name} to deal.</p>
+          {!midMatch && <button onClick={() => void run('ready', false)}>I’m not ready</button>}
+        </>
+      ) : (
+        <button className="primary" onClick={() => void run('ready', true)}>I’m ready</button>
+      )}
+    </section>
+  );
+}
+
+export function Seat({ name, turn, dim, children }: { name: string; turn: boolean; dim?: boolean; children: ReactNode }) {
+  return (
+    <li className={(turn ? 'turn' : '') + (dim ? ' dim' : '')} aria-current={turn}>
+      <b>{name}</b>
+      {children}
+    </li>
+  );
+}
