@@ -137,8 +137,8 @@ A website where a **Player** creates a **Private Room** for Tien Len, Blackjack 
 
 Still to verify or do:
 
-- The container has never been built, and nothing is deployed.
-- Render's free tier sleeps after 15 minutes without traffic and takes about a minute to wake. Docker support on that tier is not confirmed. A plain Node service is the fallback.
+- The container builds and runs locally. Nothing is deployed yet.
+- Render's free tier sleeps after 15 minutes without traffic and takes about a minute to wake. `render.yaml` deploys the container there; a plain Node service is the fallback.
 - No real phone has been used, only a phone-sized window.
 
 "Card Mat" is a placeholder name.
