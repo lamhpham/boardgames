@@ -1,0 +1,72 @@
+import { useCallback, useEffect, useState } from 'react';
+import type { RoomView } from '@cards/engine';
+import { Home } from './Home';
+import { Room } from './Room';
+import { send, socket } from './socket';
+
+const codeInUrl = () => /^\/r\/(\w+)/.exec(location.pathname)?.[1];
+const setPath = (path: string) => history.replaceState(null, '', path + location.search);
+
+export function App() {
+  const [name, setName] = useState('');
+  const [connected, setConnected] = useState(true);
+  /** undefined until the server has said whether we have a seat. */
+  const [room, setRoom] = useState<(RoomView & { deadline: number | null }) | null>();
+  const [error, setError] = useState<string | null>(null);
+
+  const run = useCallback(async (event: string, payload?: unknown) => {
+    const problem = await send(event, payload);
+    setError(problem);
+    return problem;
+  }, []);
+
+  useEffect(() => {
+    const onIdentity = (me: { name: string }) => {
+      setName(me.name);
+      setConnected(true);
+    };
+    const onRoom = async (view: RoomView | null) => {
+      if (view) {
+        setPath('/r/' + view.code);
+        setRoom({ ...view, deadline: view.msLeft === null ? null : Date.now() + view.msLeft });
+        return;
+      }
+      const code = codeInUrl();
+      if (code && (await run('join', code)) === null) return;
+      setPath('/');
+      setRoom(null);
+    };
+    const onDisconnect = () => setConnected(false);
+    socket.on('identity', onIdentity).on('room', onRoom).on('disconnect', onDisconnect);
+    return () => {
+      socket.off('identity', onIdentity).off('room', onRoom).off('disconnect', onDisconnect);
+    };
+  }, [run]);
+
+  useEffect(() => {
+    if (!error) return;
+    const timer = setTimeout(() => setError(null), 5000);
+    return () => clearTimeout(timer);
+  }, [error]);
+
+  const leave = () => {
+    if (room?.table && (room.table.playing || ('matchActive' in room.table && room.table.matchActive))) {
+      if (!confirm('Leave now? You lose your seat and this counts as a loss.')) return;
+    }
+    // Clear the link first, or the app would rejoin the room straight away.
+    setPath('/');
+    void run('leave');
+  };
+
+  return (
+    <>
+      {!connected && <p className="offline" role="status">Connection lost. Reconnecting…</p>}
+      {room === undefined && <p className="loading">Connecting…</p>}
+      {room === null && <Home name={name} run={run} />}
+      {room && <Room room={room} run={run} leave={leave} />}
+      <p className="toast" role="alert" hidden={!error}>{error}</p>
+    </>
+  );
+}
+
+export type Run = (event: string, payload?: unknown) => Promise<string | null>;

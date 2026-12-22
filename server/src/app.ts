@@ -1,0 +1,113 @@
+import { randomInt } from 'node:crypto';
+import { createServer } from 'node:http';
+import { join } from 'node:path';
+import { GAMES, RuleError, type GameId } from '@cards/engine';
+import sirv from 'sirv';
+import { Server } from 'socket.io';
+import { identify, type Identity } from './identity';
+import { Room } from './room';
+
+const CODE_LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const MAX_ROOMS = 1000;
+
+/** Rooms live only in this process, so the app must run as a single instance. */
+export function createApp() {
+  const rooms = new Map<string, Room>();
+  const roomOf = new Map<string, Room>();
+  const serveClient = sirv(join(__dirname, '../../client/dist'), { single: true, dev: process.env.NODE_ENV !== 'production' });
+  const http = createServer((req, res) =>
+    serveClient(req, res, () => {
+      res.statusCode = 404;
+      res.end('Not found. Run "npm run build" first.');
+    }),
+  );
+  const io = new Server(http, { maxHttpBufferSize: 10_000 });
+
+  function publish(room: Room) {
+    if (room.players.length === 0) rooms.delete(room.code);
+    room.players.forEach(({ id }) => io.to(id).emit('room', room.view(id)));
+  }
+
+  function leave(id: string) {
+    myRoom(id).leave(id);
+  }
+
+  function myRoom(id: string) {
+    const room = roomOf.get(id);
+    if (!room?.players.some((p) => p.id === id)) throw new RuleError('You are not in a room.');
+    return room;
+  }
+
+  const isSeated = (id: string) => roomOf.get(id)?.players.some((p) => p.id === id) ?? false;
+
+  function enter(room: Room, { id, name }: Identity) {
+    if (isSeated(id)) throw new RuleError('Leave your current room first.');
+    // Set first: joining publishes the room straight away.
+    const before = roomOf.get(id);
+    roomOf.set(id, room);
+    try {
+      room.join(id, name);
+    } catch (error) {
+      if (before) roomOf.set(id, before);
+      else roomOf.delete(id);
+      throw error;
+    }
+  }
+
+  function create(game: unknown, me: Identity) {
+    if (typeof game !== 'string' || !Object.hasOwn(GAMES, game)) throw new RuleError('Unknown game.');
+    if (rooms.size >= MAX_ROOMS) throw new RuleError('The server is full. Try again later.');
+    let code: string;
+    do code = Array.from({ length: 6 }, () => CODE_LETTERS[randomInt(CODE_LETTERS.length)]).join('');
+    while (rooms.has(code));
+    const room = new Room(code, game as GameId, publish);
+    enter(room, me);
+    rooms.set(code, room);
+  }
+
+  io.on('connection', (socket) => {
+    const me = identify(socket.handshake.auth.token);
+    void socket.join(me.id);
+    socket.emit('identity', me);
+
+    const on = (event: string, handle: (payload: unknown) => void) =>
+      socket.on(event, (payload: unknown, ack: unknown) => {
+        let error: string | null = null;
+        try {
+          handle(payload);
+        } catch (e) {
+          error = e instanceof RuleError ? e.message : 'Something went wrong on the server.';
+          if (!(e instanceof RuleError)) console.error(e);
+        }
+        if (typeof ack === 'function') ack(error);
+      });
+
+    on('create', (game) => create(game, me));
+    on('join', (code) => {
+      const room = typeof code === 'string' ? rooms.get(code.trim().toUpperCase()) : undefined;
+      if (!room) throw new RuleError('No room has that code. It may have closed.');
+      enter(room, me);
+    });
+    on('leave', () => {
+      leave(me.id);
+      roomOf.delete(me.id);
+      io.to(me.id).emit('room', null);
+    });
+    on('ready', (ready) => myRoom(me.id).setReady(me.id, ready === true));
+    on('start', () => myRoom(me.id).start(me.id));
+    on('act', (action) => myRoom(me.id).act(me.id, action));
+
+    socket.on('disconnect', () => {
+      // The same player may still be connected from another tab.
+      if (!io.sockets.adapter.rooms.has(me.id) && isSeated(me.id)) myRoom(me.id).disconnected(me.id);
+    });
+
+    if (isSeated(me.id)) myRoom(me.id).reconnected(me.id);
+    else {
+      roomOf.delete(me.id);
+      socket.emit('room', null);
+    }
+  });
+
+  return { http, io };
+}

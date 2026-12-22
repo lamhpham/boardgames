@@ -1,0 +1,77 @@
+import type { AddressInfo } from 'node:net';
+import type { RoomView } from '@cards/engine';
+import { io as connect, type Socket } from 'socket.io-client';
+import { createApp } from './app';
+import type { Identity } from './identity';
+
+let app: ReturnType<typeof createApp>;
+const sockets: Socket[] = [];
+
+beforeEach(async () => {
+  app = createApp();
+  await new Promise<void>((done) => app.http.listen(0, done));
+});
+afterEach(async () => {
+  // Leave first, so no seat timers outlive the test.
+  await Promise.all(sockets.splice(0).map(async (s) => {
+    if (s.connected) await s.emitWithAck('leave', null);
+    s.disconnect();
+  }));
+  await app.io.close();
+});
+
+async function player(token?: string) {
+  const socket = connect('http://localhost:' + (app.http.address() as AddressInfo).port, { auth: { token }, forceNew: true });
+  sockets.push(socket);
+  const state: { room: RoomView | null } = { room: null };
+  socket.on('room', (room) => (state.room = room));
+  const first = new Promise((done) => socket.once('room', done));
+  const me = await new Promise<Identity>((done) => socket.once('identity', done));
+  await first;
+  const send = (event: string, payload: unknown = null) => socket.emitWithAck(event, payload) as Promise<string | null>;
+  return { socket, state, me, send };
+}
+
+async function pair() {
+  const a = await player();
+  const b = await player();
+  expect(await a.send('create', 'poker')).toBeNull();
+  expect(await b.send('join', a.state.room!.code.toLowerCase())).toBeNull();
+  await b.send('ready', true);
+  expect(await a.send('start')).toBeNull();
+  // Answered after the start was broadcast, so b has it too.
+  await b.send('ready', true);
+  return { a, b };
+}
+
+test('two players join by code and each sees only their own cards', async () => {
+  const { a, b } = await pair();
+  for (const p of [a, b]) {
+    const table = p.state.room!.table!;
+    if (table.game !== 'poker') throw new Error('wrong game');
+    expect(table.seats.map((s) => s.cards !== null)).toEqual([p === a, p === b]);
+  }
+  expect(JSON.stringify(a.state.room)).not.toContain(b.me.token);
+});
+
+test('the same token gets its seat back, and a new one does not', async () => {
+  const { a, b } = await pair();
+  b.socket.disconnect();
+  await new Promise<void>((done) => a.socket.on('room', (r: RoomView | null) => r && !r.players[1].connected && done()));
+  const back = await player(b.me.token);
+  expect(back.me.name).toBe(b.me.name);
+  expect(back.state.room!.code).toBe(a.state.room!.code);
+  expect((await player()).state.room).toBeNull();
+});
+
+test('bad requests get an error and do not stop the server', async () => {
+  const a = await player('not-a-token');
+  expect(await a.send('join', 'ZZZZZZ')).toMatch('No room');
+  expect(await a.send('join', { evil: 1 })).toMatch('No room');
+  expect(await a.send('create', '__proto__')).toBe('Unknown game.');
+  expect(await a.send('act', { type: 'fold' })).toBe('You are not in a room.');
+  expect(await a.send('create', 'blackjack')).toBeNull();
+  expect(await a.send('create', 'blackjack')).toMatch('current room');
+  expect(await a.send('leave')).toBeNull();
+  expect(a.state.room).toBeNull();
+});

@@ -1,0 +1,34 @@
+import type { Card } from './cards';
+
+/** A move the rules do not allow. The message is shown to the player. */
+export class RuleError extends Error {}
+
+export const TURN_SECONDS = 20;
+export const START_CHIPS = 1000;
+
+/** What a room needs from a game. A table lives as long as its room and does no I/O. */
+export interface Table<View = unknown> {
+  /** True from the deal until the result. */
+  readonly playing: boolean;
+  /** True while a match is unfinished, including between its rounds. */
+  readonly matchActive: boolean;
+  /** Changes whenever the turn clock must restart. */
+  readonly step: number;
+  /** Starts the next round. The ids are ignored while a match is active. */
+  start(ids: string[], deck: Card[]): void;
+  act(id: string, action: unknown): void;
+  /** Plays the safe automatic move for whoever ran out of time. */
+  timeout(): void;
+  leave(id: string): void;
+  view(viewer: string): View;
+}
+
+export function field(action: unknown, key: string): unknown {
+  return typeof action === 'object' && action !== null ? (action as Record<string, unknown>)[key] : undefined;
+}
+
+/** The ids after "from" in seating order, wrapping round and ending with "from" itself. */
+export function seatsAfter(order: string[], from: string): string[] {
+  const i = order.indexOf(from);
+  return [...order.slice(i + 1), ...order.slice(0, i + 1)];
+}

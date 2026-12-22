@@ -1,0 +1,65 @@
+# Card Games
+
+Real-time card games that friends play together in a browser.
+
+## Language
+
+### Rooms and people
+
+**Room**:
+A gathering of **Players** around one table, identified by a **Room Code**. It outlasts any single **Round**.
+_Avoid_: Lobby, table, session
+
+**Private Room**:
+A **Room** that can be found only through its **Room Code** or invite link.
+_Avoid_: Locked room, hidden room
+
+**Public Room**:
+A **Room** that anyone can find without being invited.
+_Avoid_: Open room
+
+**Room Code**:
+The short code that identifies a **Room** and lets a person join it.
+_Avoid_: PIN, password, room ID
+
+**Player**:
+A person with a seat in a **Room**, known by a randomly assigned name.
+_Avoid_: User, account, member
+
+**Spectator**:
+A person in a **Room** who watches without a **Hand**, because they were **Eliminated** or arrived too late to play.
+_Avoid_: Viewer, guest
+
+**Host**:
+The **Player** who controls a **Room** and starts its **Rounds**.
+_Avoid_: Owner, admin, dealer
+
+### Play
+
+**Game**:
+A set of rules that can be played in a **Room**: Tien Len, Blackjack or Poker.
+_Avoid_: Mode, match
+
+**Round**:
+One play-through of a **Game**, from the deal to the result.
+_Avoid_: Game, match, hand
+
+**Match**:
+A series of Blackjack or Poker **Rounds** that starts with equal **Chips** and ends with a winner or a draw. Tien Len has no Match.
+_Avoid_: Game, tournament, session
+
+**Chips**:
+Play tokens that a **Player** bets during a **Match**. They have no money value.
+_Avoid_: Money, coins, points
+
+**Points**:
+The Tien Len score a **Player** builds up across **Rounds** while the **Room** is open.
+_Avoid_: Chips
+
+**Eliminated**:
+Out of the current **Match**, by running out of **Chips** or losing the seat.
+_Avoid_: Dead, bust
+
+**Hand**:
+The cards a **Player** holds during a **Round**.
+_Avoid_: Deck, round

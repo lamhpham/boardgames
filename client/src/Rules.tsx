@@ -1,0 +1,32 @@
+import type { GameId } from '@cards/engine';
+
+const RULES: Record<GameId, string[]> = {
+  tienlen: [
+    'Everyone gets 13 cards. The first to play them all wins the round.',
+    '3 is the lowest rank and 2 is the highest. Equal ranks go by suit: spades, clubs, diamonds, hearts.',
+    'Play singles, pairs, triples, fours, straights of 3 or more, or 3 or more pairs in a row. 2s cannot be in a straight or a run of pairs.',
+    'Beat the table with the same kind of set, the same size, and a higher top card. If you pass, you are out until the next trick.',
+    'Three pairs in a row chop a single 2. Four of a kind chops one or two 2s and three pairs in a row. Four pairs in a row chop all of those, even out of turn.',
+    'Being chopped costs 1 point for a black 2, 2 for a red 2, 3 for three pairs, 4 for four of a kind or four pairs. Holding them at the end costs the same.',
+    'Four players score +3, +1, −1, −3. Three score +2, 0, −2. Two score +1, −1. If someone wins before you play a card, you lose double.',
+    'A straight from 3 to A, four 2s, five pairs in a row or any six pairs win at once.',
+  ],
+  blackjack: [
+    'Everyone starts with 1,000 chips and plays against the dealer.',
+    'Bet 10 to 100 chips each round. If time runs out, you bet the minimum.',
+    'Get closer to 21 than the dealer without going over. Hit takes a card, stand stops, double doubles your bet for exactly one more card.',
+    'The dealer stands on 17. Blackjack pays 3 to 2.',
+    'You are eliminated when you run out of chips. The last player left wins, or the one with the most chips after 20 rounds.',
+  ],
+  poker: [
+    'Everyone starts with 1,000 chips. You get two cards of your own and share five on the table.',
+    'Fold, check, call or raise before the flop and after the flop, turn and river. The best five cards win the pot.',
+    'Blinds start at 5/10 and double every 5 rounds.',
+    'If time runs out, you check when you can and fold when you cannot.',
+    'You are eliminated when you run out of chips. The last player left wins the match.',
+  ],
+};
+
+export function Rules({ game }: { game: GameId }) {
+  return <ul>{RULES[game].map((rule) => <li key={rule}>{rule}</li>)}</ul>;
+}
