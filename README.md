@@ -45,7 +45,7 @@ docker stop card-games
 What to expect on the free plan:
 
 - The service sleeps after 15 minutes without traffic. The next visit wakes it, which takes about a minute.
-- A restart or a deploy ends every live game. Render deploys on each push to `main` and may restart a free service at any time.
+- A restart or a deploy ends all Rounds and Matches in progress. Render deploys on each push to `main` and may restart a free service at any time.
 - Keep it at one instance, because rooms are kept in memory.
 
 ## Check

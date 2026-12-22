@@ -42,7 +42,11 @@ export function createApp() {
   const isSeated = (id: string) => roomOf.get(id)?.players.some((p) => p.id === id) ?? false;
 
   function enter(room: Room, { id, name }: Identity) {
-    if (isSeated(id)) throw new RuleError('Leave your current room first.');
+    if (isSeated(id)) {
+      // Two tabs may open one invite link at the same time.
+      if (roomOf.get(id) === room) return;
+      throw new RuleError('Leave your current room first.');
+    }
     // Set first: joining publishes the room straight away.
     const before = roomOf.get(id);
     roomOf.set(id, room);

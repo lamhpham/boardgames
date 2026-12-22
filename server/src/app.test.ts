@@ -64,6 +64,20 @@ test('the same token gets its seat back, and a new one does not', async () => {
   expect((await player()).state.room).toBeNull();
 });
 
+test('joining the room you already sit in works from a second tab, without a second seat', async () => {
+  const host = await player();
+  expect(await host.send('create', 'poker')).toBeNull();
+  const { code } = host.state.room!;
+  const tab = await player();
+  const otherTab = await player(tab.me.token);
+  expect(await Promise.all([tab.send('join', code), otherTab.send('join', code)])).toEqual([null, null]);
+  for (const { state } of [tab, otherTab]) expect(state.room!.players.map((p) => p.id)).toEqual([host.me.id, tab.me.id]);
+
+  const other = await player();
+  expect(await other.send('create', 'poker')).toBeNull();
+  expect(await tab.send('join', other.state.room!.code)).toBe('Leave your current room first.');
+});
+
 test('closing the app disconnects every player, even with a stalled connection', async () => {
   const players = [await player(), await player()];
   const dropped = Promise.all(players.map((p) => new Promise((done) => p.socket.once('disconnect', done))));

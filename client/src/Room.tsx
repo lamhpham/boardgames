@@ -87,7 +87,10 @@ function RoomPanel({ room, run }: { room: RoomView; run: Run }) {
   const me = room.players.find((p) => p.id === you)!;
   const hostName = room.players.find((p) => p.id === hostId)?.name;
   const midMatch = table !== null && table.game !== 'tienlen' && table.matchActive;
-  const startLabel = midMatch ? 'Deal next round' : !table ? (GAMES[room.game].hasMatches ? 'Start match' : 'Start round') : table.game === 'tienlen' ? 'Deal next round' : 'Start new match';
+  const [firstStart, laterStart] = GAMES[room.game].hasMatches
+    ? ['Start match', midMatch ? 'Deal next round' : 'Start new match']
+    : ['Start round', 'Deal next round'];
+  const startLabel = table ? laterStart : firstStart;
   const link = location.origin + '/r/' + room.code;
 
   async function copy() {
