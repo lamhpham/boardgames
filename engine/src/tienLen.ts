@@ -1,4 +1,4 @@
-import { isRed, rankOf, type Card } from './cards';
+import { isRed, parseCards, rankOf, type Card } from './cards';
 import { field, RuleError, seatsAfter, type Table } from './table';
 
 const TWO = 12;
@@ -38,8 +38,17 @@ export function beats(a: Combo, b: Combo): boolean {
   return false;
 }
 
+const TOP_FOUR_PAIRS = classify(parseCards('J♦ J♥ Q♦ Q♥ K♦ K♥ A♦ A♥'))!;
+
 const twosValue = (cards: Card[]) =>
   cards.filter((c) => rankOf(c) === TWO).reduce((sum, c) => sum + (isRed(c) ? 2 : 1), 0);
+
+/** True for four pairs in a row that beat the cards on the table. */
+export function isFourPairChop(cards: Card[], table: Card[]): boolean {
+  const combo = classify(cards);
+  const top = classify(table);
+  return combo?.type === 'pairRun' && combo.size === 8 && top !== null && beats(combo, top);
+}
 
 function chopValue(cards: Card[], combo: Combo): number {
   if (combo.type === 'quad') return 4;
@@ -94,6 +103,8 @@ export interface TienLenView {
   hand: Card[];
   seats: { id: string; cards: number; passed: boolean; out: boolean; left: boolean }[];
   trick: { cards: Card[]; by: string } | null;
+  /** The player on turn has passed, and may only chop with four pairs in a row or pass again. */
+  chopOnly: boolean;
   /** Set only for the player who must open with this card. */
   mustPlay: Card | null;
   points: Record<string, number>;
@@ -110,6 +121,8 @@ export class TienLenTable implements Table<TienLenView> {
   private points = new Map<string, number>();
   private delta = new Map<string, number>();
   private passed = new Set<string>();
+  /** Passed on the exact cards now on top, so not asked again about them. */
+  private declined = new Set<string>();
   private hasPlayed = new Set<string>();
   /** No longer taking turns: finished, frozen or gone. */
   private out = new Set<string>();
@@ -130,7 +143,7 @@ export class TienLenTable implements Table<TienLenView> {
     this.hands = new Map(ids.map((id, i) => [id, deck.slice(i * 13, i * 13 + 13).sort((a, b) => a - b)]));
     this.delta = new Map(ids.map((id) => [id, 0]));
     ids.forEach((id) => this.points.set(id, this.points.get(id) ?? 0));
-    [this.passed, this.hasPlayed, this.out].forEach((s) => s.clear());
+    [this.passed, this.declined, this.hasPlayed, this.out].forEach((s) => s.clear());
     this.finished = [];
     this.frozen = [];
     this.leavers = [];
@@ -189,6 +202,7 @@ export class TienLenTable implements Table<TienLenView> {
         left: this.leavers.includes(id),
       })),
       trick: this.trick && { cards: this.trick.cards, by: this.trick.by },
+      chopOnly: this.chopOnly(),
       mustPlay: this.turn === viewer ? this.mustPlay : null,
       points: Object.fromEntries(this.points),
       results: this.results,
@@ -201,6 +215,11 @@ export class TienLenTable implements Table<TienLenView> {
 
   private inPlay() {
     return this.order.filter((id) => !this.out.has(id));
+  }
+
+  /** A passed player is on turn only for the late chance to chop. */
+  private chopOnly() {
+    return this.turn !== null && this.passed.has(this.turn);
   }
 
   private setTurn(id: string) {
@@ -218,9 +237,11 @@ export class TienLenTable implements Table<TienLenView> {
     if (!combo) throw new RuleError('Those cards do not form a set you can play.');
 
     const prev = this.trick;
-    const outOfTurnChop =
-      combo.type === 'pairRun' && combo.size === 8 && prev !== null && prev.by !== id && beats(combo, prev.combo);
-    if (id !== this.turn && !outOfTurnChop) throw new RuleError('It is not your turn.');
+    const fourPairChop = prev !== null && prev.by !== id && isFourPairChop(cards, prev.cards);
+    if (id !== this.turn && !fourPairChop) throw new RuleError('It is not your turn.');
+    if (id === this.turn && this.chopOnly() && !fourPairChop) {
+      throw new RuleError('You may only chop with four pairs in a row, or pass.');
+    }
     if (this.mustPlay !== null && !cards.includes(this.mustPlay)) {
       throw new RuleError('The first play must include the lowest card.');
     }
@@ -236,6 +257,7 @@ export class TienLenTable implements Table<TienLenView> {
     this.passed.delete(id);
     this.mustPlay = null;
     this.trick = { cards, combo, by: id };
+    this.declined.clear();
 
     if (this.hand(id).length === 0) this.finish(id);
     if (this.inPlay().length <= 1) this.endRound();
@@ -246,6 +268,7 @@ export class TienLenTable implements Table<TienLenView> {
     if (id !== this.turn) throw new RuleError('It is not your turn.');
     if (!this.trick) throw new RuleError('You lead this trick, so you must play.');
     this.passed.add(id);
+    this.declined.add(id);
     this.moveOn(id);
   }
 
@@ -263,9 +286,17 @@ export class TienLenTable implements Table<TienLenView> {
     const next = trick ? after.find((id) => id !== trick.by && !this.passed.has(id)) : after[0];
     if (next) return this.setTurn(next);
 
+    // Chosen by card count, not by hand, so the pause does not give a bomb away.
+    const late =
+      trick && beats(TOP_FOUR_PAIRS, trick.combo)
+        ? after.find((id) => id !== trick.by && !this.declined.has(id) && this.hand(id).length >= 8)
+        : undefined;
+    if (late) return this.setTurn(late);
+
     this.settleChop();
     this.trick = null;
     this.passed.clear();
+    this.declined.clear();
     const winner = trick!.by;
     this.setTurn(this.out.has(winner) ? seatsAfter(this.order, winner).find((id) => !this.out.has(id))! : winner);
   }

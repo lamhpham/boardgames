@@ -1,10 +1,11 @@
 import { BlackjackTable, type BlackjackView } from './blackjack';
 import { PokerTable, type PokerView } from './poker';
 import type { Table } from './table';
-import { TienLenTable, type TienLenView } from './tienLen';
+import { isFourPairChop, TienLenTable, type TienLenView } from './tienLen';
 
 export * from './cards';
 export * from './table';
+export { isFourPairChop };
 export type { BlackjackView, PokerView, TienLenView };
 
 export type TableView = TienLenView | BlackjackView | PokerView;
