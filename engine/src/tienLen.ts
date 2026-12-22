@@ -92,7 +92,7 @@ export interface TienLenView {
   round: number;
   turn: string | null;
   hand: Card[];
-  seats: { id: string; cards: number; passed: boolean; out: boolean }[];
+  seats: { id: string; cards: number; passed: boolean; out: boolean; left: boolean }[];
   trick: { cards: Card[]; by: string } | null;
   /** Set only for the player who must open with this card. */
   mustPlay: Card | null;
@@ -180,12 +180,13 @@ export class TienLenTable implements Table<TienLenView> {
       playing: this.playing,
       round: this.round,
       turn: this.turn,
-      hand: this.playing ? this.hand(viewer) : [],
+      hand: this.playing && !this.leavers.includes(viewer) ? this.hand(viewer) : [],
       seats: this.order.map((id) => ({
         id,
         cards: this.hand(id).length,
         passed: this.passed.has(id),
         out: this.out.has(id),
+        left: this.leavers.includes(id),
       })),
       trick: this.trick && { cards: this.trick.cards, by: this.trick.by },
       mustPlay: this.turn === viewer ? this.mustPlay : null,
@@ -284,7 +285,7 @@ export class TienLenTable implements Table<TienLenView> {
     const scale = PLACE_POINTS[this.order.length];
     const last = scale[scale.length - 1];
     const placed = [...this.finished, ...this.inPlay()];
-    const ranking = [...placed, ...this.leavers, ...this.frozen];
+    const ranking = [...placed, ...this.frozen, ...this.leavers];
     const notes = new Map<string, string>();
 
     placed.forEach((id, i) => this.delta.set(id, this.delta.get(id)! + scale[i]));

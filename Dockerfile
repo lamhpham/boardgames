@@ -4,7 +4,7 @@ COPY package*.json ./
 COPY engine/package.json engine/
 COPY server/package.json server/
 COPY client/package.json client/
-RUN npm ci --omit=dev
+RUN npm ci --omit=dev && npm cache clean --force
 COPY . .
 RUN npm run build
 ENV NODE_ENV=production
