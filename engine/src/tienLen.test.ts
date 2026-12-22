@@ -145,6 +145,144 @@ test('four pairs in a row chop out of turn, even after passing', () => {
   expect(view()).toMatchObject({ turn: 'c', trick: { by: 'b' } });
 });
 
+test('a passed four pairs in a row gets a turn to chop before the trick closes', () => {
+  const { table, play, pass, view } = started(
+    '3♠ 3♦ 4♥ 5♥ 6♥ 7♥ 8♥ 9♥ 10♥ J♥ K♠ K♣ A♠',
+    '3♣ 5♠ 5♣ 6♠ 6♣ 7♠ 7♣ 8♠ 8♣ 10♣ J♣ Q♣ A♣',
+    '4♠ 4♣ 9♠ 9♣ 9♦ 10♠ J♠ Q♠ Q♦ K♦ A♦ 2♠ 2♥',
+  );
+  play('a', '3♠');
+  play('b', '3♣');
+  play('c', '4♠');
+  pass('a');
+  pass('b');
+  play('c', '4♣');
+  for (const cards of ['K♠', '4♥ 5♥ 6♥ 7♥ 8♥ 9♥ 10♥ J♥', '3♦', 'K♣']) {
+    play('a', cards);
+    pass('b');
+    pass('c');
+  }
+  play('a', 'A♠');
+  pass('b');
+  play('c', '2♥');
+  expect(view()).toMatchObject({ turn: 'b', trick: { by: 'c' } });
+  play('b', '5♠ 5♣ 6♠ 6♣ 7♠ 7♣ 8♠ 8♣');
+  pass('c');
+  play('b', '10♣ J♣ Q♣');
+  pass('c');
+  play('b', 'A♣');
+  expect(table.playing).toBe(false);
+  // Places give +2, 0, -2. c also pays b 2 for the red 2, and a 1 for the black 2 still held.
+  expect(view().results!.map((r) => [r.id, r.delta])).toEqual([['a', 3], ['b', 2], ['c', -5]]);
+});
+
+const RUN = '5♠ 5♣ 6♠ 6♣ 7♠ 7♣ 8♠ 8♣';
+
+/** b holds four pairs in a row. */
+const fourPlayers = () =>
+  started(
+    '3♠ 4♠ 4♣ 9♠ 9♣ 10♠ J♠ J♣ Q♠ K♠ A♠ 2♠ 2♦',
+    '3♣ 5♠ 5♣ 6♠ 6♣ 7♠ 7♣ 8♠ 8♣ 10♣ Q♣ K♣ A♣',
+    '3♦ 3♥ 4♦ 5♦ 5♥ 6♦ 7♦ 8♥ 9♥ 10♥ J♥ Q♦ Q♥',
+    '4♥ 6♥ 7♥ 8♦ 9♦ 10♦ J♦ K♦ K♥ A♦ A♥ 2♣ 2♥',
+  );
+
+/** b and c passed early, d played a red 2 and a passed on it. */
+function lateChop() {
+  const round = fourPlayers();
+  round.play('a', '3♠');
+  round.pass('b');
+  round.pass('c');
+  round.play('d', '2♥');
+  expect(round.view().chopOnly).toBe(false);
+  round.pass('a');
+  return round;
+}
+
+test('a late turn allows only a chop or a pass, and goes to each passed player once', () => {
+  const { play, pass, view } = lateChop();
+  expect(view()).toMatchObject({ turn: 'b', chopOnly: true });
+  expect(() => play('b', '10♣')).toThrow('four pairs in a row');
+  pass('b');
+  expect(view()).toMatchObject({ turn: 'c', chopOnly: true });
+  pass('c');
+  expect(view()).toMatchObject({ turn: 'd', trick: null, chopOnly: false });
+});
+
+test('a late chop is a new top play, so the players who passed before are asked about it', () => {
+  const { play, pass, view } = lateChop();
+  play('b', RUN);
+  expect(view()).toMatchObject({ turn: 'd', chopOnly: false });
+  pass('d');
+  expect(view()).toMatchObject({ turn: 'a', chopOnly: true });
+  pass('a');
+  expect(view()).toMatchObject({ turn: 'c', chopOnly: true });
+  pass('c');
+  expect(view()).toMatchObject({ turn: 'b', trick: null });
+});
+
+test('running out of time or leaving on a late turn hands it on', () => {
+  const { table, view } = lateChop();
+  table.leave('b');
+  expect(view()).toMatchObject({ turn: 'c', chopOnly: true });
+  table.timeout();
+  expect(view()).toMatchObject({ turn: 'd', trick: null });
+});
+
+test('a player with fewer than 8 cards gets no late turn', () => {
+  const { play, pass, view } = fourPlayers();
+  play('a', '3♠');
+  pass('b');
+  play('c', 'Q♥');
+  pass('d');
+  pass('a');
+  play('c', '5♦ 6♦ 7♦ 8♥ 9♥ 10♥ J♥');
+  pass('d');
+  pass('a');
+  pass('b');
+  play('c', '3♦');
+  play('d', '4♥');
+  play('a', '10♠');
+  pass('b');
+  pass('c');
+  play('d', '2♥');
+  pass('a');
+  expect(view().turn).toBe('b');
+  pass('b');
+  expect(view()).toMatchObject({ turn: 'd', trick: null });
+});
+
+test('a play that leaves one player ends the round at once, with no late chop', () => {
+  const { play, pass, view } = started(
+    '3♠ 4♥ 5♥ 6♥ 7♥ 8♥ 9♠ 9♥ 10♥ J♥ K♠ K♥ A♥',
+    '3♣ 5♠ 5♣ 6♠ 6♣ 7♠ 7♣ 8♠ 8♣ 9♣ 10♣ Q♣ A♣',
+    '4♠ 4♦ 5♦ 6♦ 7♦ 8♦ 9♦ 10♦ J♦ Q♦ K♦ A♦ 2♥',
+  );
+  play('a', '3♠');
+  play('b', '3♣');
+  play('c', '4♠');
+  pass('a');
+  pass('b');
+  play('c', '4♦ 5♦ 6♦ 7♦ 8♦ 9♦ 10♦ J♦ Q♦ K♦');
+  pass('a');
+  pass('b');
+  play('c', 'A♦');
+  play('a', 'A♥');
+  pass('b');
+  pass('c');
+  for (const cards of ['4♥ 5♥ 6♥ 7♥ 8♥ 9♥ 10♥ J♥', 'K♠ K♥']) {
+    play('a', cards);
+    pass('b');
+    pass('c');
+  }
+  play('a', '9♠');
+  pass('b');
+  play('c', '2♥');
+  expect(view()).toMatchObject({ playing: false, turn: null });
+  // Places give +2, 0, -2. b also pays a 4 for the four pairs still held.
+  expect(view().results!.map((r) => [r.id, r.delta])).toEqual([['a', 6], ['c', 0], ['b', -6]]);
+});
+
 test('leaving counts as last and hands the turn on', () => {
   const { table, view } = started(LOW, PLAIN, THIRD);
   table.leave('a');

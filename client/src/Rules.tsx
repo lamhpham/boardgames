@@ -9,6 +9,7 @@ const RULES: Record<GameId, string[]> = {
     'Play singles, pairs, triples, fours, straights of 3 or more, or 3 or more pairs in a row. 2s cannot be in a straight or a run of pairs.',
     'Beat the table with the same kind of set, the same size, and a higher top card. If you pass, you are out until the next trick.',
     'Three pairs in a row chop a single 2. Four of a kind chops one or two 2s and three pairs in a row. Four pairs in a row chop all of those, even out of turn.',
+    'Before a trick that four pairs in a row could chop ends, each player who passed earlier and holds 8 or more cards gets one more turn, to chop with four pairs or pass, unless only one player is left in the round.',
     'Being chopped costs 1 point for a black 2, 2 for a red 2, 3 for three pairs, 4 for four of a kind or four pairs. Holding them at the end costs the same.',
     'Four players score +3, +1, −1, −3. Three score +2, 0, −2. Two score +1, −1. If someone wins before you play a card, you lose double.',
     'A straight from 3 to A, four 2s, five pairs in a row or any six pairs win at once.',
