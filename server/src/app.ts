@@ -105,6 +105,10 @@ export function createApp() {
       io.to(me.id).emit('room', null);
     });
     on('ready', (ready) => myRoom(me.id).setReady(me.id, ready === true));
+    on('settings', (payload) => {
+      const room = myRoom(me.id);
+      room.changeSettings(me.id, parseSettings(room.game, payload));
+    });
     on('start', () => myRoom(me.id).start(me.id));
     on('act', (action) => myRoom(me.id).act(me.id, action));
 

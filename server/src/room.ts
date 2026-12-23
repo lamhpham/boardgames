@@ -48,7 +48,7 @@ export class Room {
   constructor(
     readonly code: string,
     readonly game: GameId,
-    private readonly settings: Settings,
+    private settings: Settings,
     /** Called after every change. The room is finished once it has no players. */
     private readonly onChange: (room: Room) => void,
   ) {
@@ -86,6 +86,15 @@ export class Room {
 
   setReady(id: string, ready: boolean) {
     this.find(id).ready = ready;
+    this.changed();
+  }
+
+  changeSettings(id: string, settings: Settings) {
+    if (id !== this.hostId) throw new RuleError('Only the host can change the settings.');
+    if (this.table.playing || this.table.matchActive) throw new RuleError('The settings cannot change while a match or round is being played.');
+    const seated = this.players.length;
+    if (settings.maxPlayers < seated) throw new RuleError(`${seated} players are seated, so the maximum cannot be ${settings.maxPlayers}.`);
+    this.settings = settings;
     this.changed();
   }
 

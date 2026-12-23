@@ -147,6 +147,22 @@ test('everyone sees the settings the host chose, and a visitor is told when the 
   expect(visitor.state.room).toBeNull();
 });
 
+test('the host changes the settings and everyone gets them at once, but nobody else may change them', async () => {
+  const [host, friend] = [await player(), await player()];
+  expect(await host.send('settings', { maxPlayers: 3, responseSeconds: 10 })).toBe('You are not in a room.');
+  expect(await host.send('create', choice('tienlen'))).toBeNull();
+  expect(await friend.send('join', host.state.room!.code)).toBeNull();
+  expect(await friend.send('settings', { maxPlayers: 3, responseSeconds: 10 })).toBe('Only the host can change the settings.');
+  expect(await host.send('settings', { maxPlayers: 5, responseSeconds: 10 })).toBe('Choose from 2 to 4 players.');
+  expect(await host.send('settings', { maxPlayers: 3 })).toMatch('Choose a response time');
+  expect(host.state.room!.settings).toEqual({ maxPlayers: 4, responseSeconds: 20 });
+
+  expect(await host.send('settings', { maxPlayers: 3, responseSeconds: null })).toBeNull();
+  // Answered after the change was broadcast, so the friend has it too.
+  await friend.send('ready', true);
+  for (const { state } of [host, friend]) expect(state.room!.settings).toEqual({ maxPlayers: 3, responseSeconds: null });
+});
+
 test('missing or invalid settings are refused with a message, and no room is made', async () => {
   const a = await player();
   const tienlen = { game: 'tienlen', maxPlayers: 4, responseSeconds: 20 };
