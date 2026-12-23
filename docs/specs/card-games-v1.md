@@ -142,4 +142,4 @@ Still to verify or do:
 - Render's free tier sleeps after 15 minutes without traffic and takes about a minute to wake. `render.yaml` deploys the container there; a plain Node service is the fallback.
 - No real phone has been used, only a phone-sized window.
 
-"Card Mat" is a placeholder name.
+The app is called "Game Night". The name has not been checked for use by others.
