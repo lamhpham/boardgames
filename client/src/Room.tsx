@@ -79,7 +79,8 @@ export function Room({ room, run, leave }: { room: LiveRoom; run: Run; leave: ()
   function questionFor(what: Asking): Question | null {
     if (what === 'leave') return canLose ? { text: 'Leave now? You lose your seat and this counts as a loss.', yes: 'Leave', onYes: leave } : null;
     if (what === 'giveUp') {
-      if (!canGiveUp) return null;
+      // The table can still show the last explosion of a round that is already over.
+      if (!canGiveUp || !room.table?.playing) return null;
       const other = room.players.find((p) => p.id !== you)!;
       return { text: `Give up this round? ${other.name} gets the point.`, yes: 'Give up', onYes: () => void run('act', { type: 'giveUp' }) };
     }
