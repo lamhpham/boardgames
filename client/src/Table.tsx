@@ -63,7 +63,7 @@ export function Table({ room, table, seats, nameOf, status, middle, hand, bar, m
   const watching = room.players.filter((p) => !isInPlay(table, p.id));
   return (
     <>
-      <div className="felt table">
+      <div className={'felt table' + (seats.some((s) => s.bet !== undefined) ? ' staked' : '')}>
         <div className="ring">
           <div className="oval" />
           <ul>

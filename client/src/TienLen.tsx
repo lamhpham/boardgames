@@ -1,8 +1,8 @@
-import { useState, type ReactNode } from 'react';
+import { useState } from 'react';
 import { isFourPairChop, type TienLenView } from '@cards/engine';
 import { CardRow, Fan } from './Card';
 import type { TableProps } from './Room';
-import { seatSpot, Table, type LiveRoom } from './Table';
+import { seatSpot, Table } from './Table';
 
 function noteOf({ left, out, passed, cards }: TienLenView['seats'][number]) {
   if (left) return 'Left';
@@ -10,7 +10,7 @@ function noteOf({ left, out, passed, cards }: TienLenView['seats'][number]) {
   return passed ? 'Passed' : '';
 }
 
-export function TienLen({ room, table, you, nameOf, act, bar }: TableProps<TienLenView> & { room: LiveRoom; bar: ReactNode }) {
+export function TienLen({ room, table, you, nameOf, act, bar }: TableProps<TienLenView>) {
   const [picked, setPicked] = useState<number[]>([]);
   const { trick, hand } = table;
   const selected = picked.filter((card) => hand.includes(card));

@@ -1,9 +1,9 @@
-import { useState, type ReactNode } from 'react';
+import { useState } from 'react';
 import type { PokerView } from '@cards/engine';
 import { Card, Fan } from './Card';
 import { Chips } from './Chips';
-import type { TableProps } from './Room';
-import { Table, type LiveRoom } from './Table';
+import type { MatchProps } from './Room';
+import { Table } from './Table';
 
 type PokerSeat = PokerView['seats'][number];
 
@@ -19,14 +19,7 @@ function openCards({ out, folded, cards }: PokerSeat) {
   return cards ?? [null, null];
 }
 
-interface Props extends TableProps<PokerView> {
-  room: LiveRoom;
-  bar: ReactNode;
-  /** Stands in for the moves between rounds. */
-  nextRound: ReactNode;
-}
-
-export function Poker({ room, table, you, nameOf, act, bar, nextRound }: Props) {
+export function Poker({ room, table, you, nameOf, act, bar, nextRound }: MatchProps<PokerView>) {
   const { playing, board, blinds, results } = table;
   const me = table.seats.find((s) => s.id === you);
   const canAct = playing && me && !me.folded && me.chips > 0;
@@ -70,7 +63,7 @@ export function Poker({ room, table, you, nameOf, act, bar, nextRound }: Props) 
 }
 
 /** Shown disabled between turns, so that the table keeps its size. */
-function Moves({ options, act }: { options: PokerView['options']; act: TableProps<PokerView>['act'] }) {
+function Moves({ options, act }: { options: PokerView['options']; act: MatchProps<PokerView>['act'] }) {
   const [wanted, setWanted] = useState(0);
   const { toCall, raise } = options ?? { toCall: 0, raise: null };
   const to = raise ? Math.min(raise.max, Math.max(raise.min, wanted)) : 0;
