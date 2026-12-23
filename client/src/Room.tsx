@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { DEAL_SECONDS, GAMES, TURN_SECONDS, type RoomView, type TableView } from '@cards/engine';
 import type { Run } from './App';
+import { Avatar } from './Avatar';
 import { Blackjack } from './Blackjack';
 import { Poker } from './Poker';
 import { Rules } from './Rules';
@@ -27,26 +28,27 @@ export function Room({ room, run, leave }: { room: RoomView & { deadline: number
   const waitingFor = table && !isInPlay(table, you) && (table.game === 'tienlen' ? table.playing && 'round' : table.matchActive && 'match');
 
   return (
-    <main className="room">
-      <header className="bar">
-        <h1>{GAMES[room.game].name}</h1>
-        <button onClick={() => rules.current?.showModal()}>Rules</button>
+    <main className="room" aria-label={GAMES[room.game].name}>
+      <div className={'felt' + (table ? '' : ' waiting')}>
+        {waitingFor && <p className="note">You are watching. You join when this {waitingFor} ends.</p>}
+        {table?.playing && <WhoIsHere room={room} table={table} />}
+        {table?.playing && room.players.some((p) => !p.connected) && (
+          <p className="note">Reconnecting: {room.players.filter((p) => !p.connected).map((p) => p.name).join(', ')}</p>
+        )}
+        {table?.game === 'tienlen' && <TienLen {...props} table={table} />}
+        {table?.game === 'blackjack' && <Blackjack {...props} table={table} />}
+        {table?.game === 'poker' && <Poker {...props} table={table} />}
+        {!table?.playing && <RoomPanel room={room} run={run} />}
+      </div>
+      <footer className="dock">
         <button onClick={leave}>Leave</button>
-      </header>
-      {waitingFor && <p className="note">You are watching. You join when this {waitingFor} ends.</p>}
-      {table?.playing && <WhoIsHere room={room} table={table} />}
-      {room.players.some((p) => !p.connected) && (
-        <p className="note">Reconnecting: {room.players.filter((p) => !p.connected).map((p) => p.name).join(', ')}</p>
-      )}
-      {table?.game === 'tienlen' && <TienLen {...props} table={table} />}
-      {table?.game === 'blackjack' && <Blackjack {...props} table={table} />}
-      {table?.game === 'poker' && <Poker {...props} table={table} />}
-      {room.deadline !== null && (
-        table?.playing
-          ? <Clock deadline={room.deadline} total={TURN_SECONDS} />
-          : <Clock deadline={room.deadline} total={DEAL_SECONDS} label="Next round in " />
-      )}
-      {!table?.playing && <RoomPanel room={room} run={run} />}
+        <button onClick={() => rules.current?.showModal()}>Rules</button>
+        {room.deadline !== null && (
+          table?.playing
+            ? <Clock deadline={room.deadline} total={TURN_SECONDS} />
+            : <Clock deadline={room.deadline} total={DEAL_SECONDS} label="Next round in " />
+        )}
+      </footer>
       <dialog ref={rules} aria-label="Rules">
         <Rules game={room.game} />
         <form method="dialog"><button className="primary">Close rules</button></form>
@@ -76,65 +78,74 @@ function Clock({ deadline, total, label = '' }: { deadline: number; total: numbe
   return (
     <div className="clock" role="timer">
       <span style={{ width: (seconds / total) * 100 + '%' }} />
-      <b>{label}{Math.ceil(seconds)} seconds</b>
+      <b>{label ? label + Math.ceil(seconds) : Math.ceil(seconds) + ' seconds'}</b>
     </div>
   );
 }
 
 function RoomPanel({ room, run }: { room: RoomView; run: Run }) {
   const [copied, setCopied] = useState(false);
+  const [showLink, setShowLink] = useState(false);
   const { table, you, hostId } = room;
+  const { name, seats, hasMatches } = GAMES[room.game];
   const me = room.players.find((p) => p.id === you)!;
   const hostName = room.players.find((p) => p.id === hostId)?.name;
   const midMatch = table !== null && table.game !== 'tienlen' && table.matchActive;
-  const [firstStart, laterStart] = GAMES[room.game].hasMatches
+  const [firstStart, laterStart] = hasMatches
     ? ['Start match', midMatch ? 'Deal next round' : 'Start new match']
     : ['Start round', 'Deal next round'];
   const startLabel = table ? laterStart : firstStart;
   const link = location.origin + '/r/' + room.code;
+  const hint = room.startBlocked
+    ?? (you === hostId ? !midMatch && 'Everyone is ready.' : room.msLeft === null ? `Waiting for ${hostName} to deal.` : `${hostName} can deal sooner.`);
 
-  async function copy() {
+  async function invite() {
+    // Desktop browsers can have a share menu too, but there a copied link is quicker.
+    if (navigator.share && matchMedia('(pointer: coarse)').matches) {
+      try {
+        return await navigator.share({ url: link });
+      } catch (error) {
+        // Closing the share menu is not a failure. Anything else falls back to copying.
+        if ((error as Error).name === 'AbortError') return;
+      }
+    }
     try {
       await navigator.clipboard.writeText(link);
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     } catch {
       // Clipboard access needs HTTPS or localhost.
-      prompt('Copy this link', link);
+      setShowLink(true);
     }
   }
 
   return (
     <section className="room-panel" aria-label="Room">
-      <div className="invite">
-        <p>Room code <strong>{room.code}</strong></p>
-        <button onClick={() => void copy()}>{copied ? 'Link copied' : 'Copy invite link'}</button>
-      </div>
+      <header><h1>{name} room</h1><span>{room.players.length} of {seats}</span></header>
       <ul>
         {room.players.map((p) => (
           <li key={p.id}>
-            <span>{p.name}{p.id === you && ' (you)'}</span>
-            <span>
-              {p.id === hostId ? 'Host' : !midMatch && (p.ready ? 'Ready' : 'Not ready')}
-              {midMatch && !isInPlay(table, p.id) && (p.id === hostId ? ', watching' : 'Watching')}
+            <Avatar name={p.name} />
+            <span className="who">
+              <b>{p.name}</b>
+              <small>{[p.id === you && 'You', !p.connected && 'Reconnecting', midMatch && !isInPlay(table, p.id) && 'Watching'].filter(Boolean).join(', ')}</small>
             </span>
+            {p.id === hostId ? <span className="host">★ Host</span> : !midMatch && <span className={p.ready ? '' : 'unready'}>{p.ready ? '✓ Ready' : 'Not ready'}</span>}
           </li>
         ))}
-        {Array.from({ length: GAMES[room.game].seats - room.players.length }, (_, i) => <li key={i} className="empty">Empty seat</li>)}
+        {Array.from({ length: seats - room.players.length }, (_, i) => <li key={i} className="empty"><span className="avatar" />Empty seat</li>)}
       </ul>
-      {you === hostId ? (
-        <>
-          <button className="primary" disabled={room.startBlocked !== null} onClick={() => void run('start')}>{startLabel}</button>
-          {room.startBlocked && <p>{room.startBlocked}</p>}
-        </>
-      ) : midMatch || me.ready ? (
-        <>
-          <p>{room.startBlocked ?? (room.msLeft === null ? `Waiting for ${hostName} to deal.` : `${hostName} can deal sooner.`)}</p>
-          {!midMatch && <button onClick={() => void run('ready', false)}>I’m not ready</button>}
-        </>
-      ) : (
-        <button className="primary" onClick={() => void run('ready', true)}>I’m ready</button>
-      )}
+      <footer>
+        <button className="invite" onClick={() => void invite()}>
+          <b>{room.code}</b>
+          <small aria-live="polite">{copied ? 'Link copied' : 'Invite friends'}</small>
+        </button>
+        {you === hostId
+          ? <button className="primary" disabled={room.startBlocked !== null} onClick={() => void run('start')}>{startLabel}</button>
+          : !midMatch && <button className={me.ready ? '' : 'primary'} onClick={() => void run('ready', !me.ready)}>{me.ready ? 'I’m not ready' : 'I’m ready'}</button>}
+        {showLink && <label>Copy this link<input readOnly autoFocus value={link} onFocus={(e) => e.target.select()} /></label>}
+        {hint && <p aria-live="polite">{hint}</p>}
+      </footer>
     </section>
   );
 }

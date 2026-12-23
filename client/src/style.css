@@ -7,6 +7,7 @@
   --muted: #9a9fb8;
   --felt-1: #2b7a54;
   --felt-2: #14492f;
+  --felt-3: #061a10;
   --accent: #f0b445;
   --accent-ink: #2a1c02;
   --go: #6f5bd6;
@@ -114,9 +115,9 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
 .create form { display: grid; grid-template-columns: 1fr 1fr; gap: 0.6rem; }
 .create summary { margin-top: 0.8rem; padding: 0.6rem 0; font-weight: 600; cursor: pointer; }
 
-.room { display: flex; flex-direction: column; gap: 1rem; max-width: 72rem; }
-.bar { display: flex; align-items: center; gap: 0.6rem; }
-.bar h1 { margin-right: auto; font-size: 1.6rem; font-weight: 700; }
+.room { display: flex; flex-direction: column; max-width: none; height: 100dvh; padding: 0; }
+.felt { display: flex; flex: 1; flex-direction: column; gap: 1rem; min-height: 0; padding: 1.25rem; overflow-y: auto; background: radial-gradient(ellipse 75% 70% at 50% 38%, var(--felt-1), var(--felt-2) 60%, var(--felt-3)); }
+.dock { display: flex; align-items: center; gap: 0.6rem; padding: 0.6rem 1rem; background: var(--shell); }
 .note { font-weight: 600; }
 .winner { font-size: 2rem; color: var(--accent); }
 
@@ -140,16 +141,27 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
 .actions label { flex: 1 1 12rem; font-weight: 600; }
 .actions input { display: block; width: 100%; margin: 0; min-height: 2rem; accent-color: var(--accent); }
 
-.clock { position: relative; height: 2rem; border-radius: 6px; overflow: hidden; background: var(--shell-2); }
+.clock { position: relative; flex: 1; height: 2rem; border-radius: 6px; overflow: hidden; background: var(--shell-2); }
 .clock span { position: absolute; inset: 0 auto 0 0; background: var(--felt-1); transition: width 0.25s linear; }
-.clock b { position: relative; display: block; padding: 0.25rem 0.75rem; line-height: 1.5rem; }
+.clock b { position: relative; display: block; padding: 0.25rem 0.75rem; line-height: 1.5rem; white-space: nowrap; }
 
-.room-panel, .results, dialog { padding: 1.25rem; border: 0; border-radius: 8px; background: var(--shell-2); color: var(--text); }
-.room-panel { display: flex; flex-direction: column; gap: 1rem; width: 100%; max-width: 30rem; }
-.room-panel li { display: flex; justify-content: space-between; gap: 1rem; padding: 0.5rem 0; border-bottom: 1px solid var(--line); }
-.room-panel .empty { opacity: 0.65; }
-.invite { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.6rem; }
-.invite strong { font-size: 1.3rem; letter-spacing: 0.1em; }
+.results, dialog { padding: 1.25rem; border: 0; border-radius: 8px; background: var(--shell-2); color: var(--text); }
+.room-panel { flex: none; width: 100%; max-width: 26rem; margin-inline: auto; border-radius: 8px; background: var(--shell); box-shadow: 0 12px 40px var(--shadow); overflow: hidden; }
+.waiting .room-panel { margin-block: auto; }
+.room-panel header, .room-panel li, .room-panel footer { display: flex; align-items: center; gap: 0.7rem; padding: 0.55rem 1rem; }
+.room-panel header { justify-content: space-between; padding-block: 0.9rem; font-weight: 600; }
+.room-panel h1 { font-size: 1.25rem; }
+.room-panel li { border-top: 1px solid var(--line); font-weight: 600; }
+.room-panel .who { margin-right: auto; line-height: 1.2; }
+.room-panel .host { color: var(--accent); }
+.room-panel .unready, .room-panel .empty { color: var(--muted); font-weight: 400; }
+.empty .avatar { border: 2px dashed var(--line); background: none; }
+.room-panel footer { flex-wrap: wrap; justify-content: space-between; background: var(--shell-2); }
+.room-panel footer p, .room-panel label { flex: 1 0 100%; font-size: 0.9rem; }
+.room-panel .primary { min-width: 8rem; }
+.invite { background: var(--shell); line-height: 1.2; text-align: left; }
+.invite b { letter-spacing: 0.12em; }
+.room-panel input { width: 100%; margin-top: 0.4rem; min-height: 2.75rem; padding: 0 0.75rem; border: 1px solid var(--line); border-radius: 6px; background: var(--shell); }
 .results table { width: 100%; margin-top: 0.75rem; border-collapse: collapse; }
 .results th, .results td { padding: 0.4rem 0.5rem 0.4rem 0; border-bottom: 1px solid var(--line); text-align: left; }
 dialog { max-width: min(38rem, calc(100vw - 2rem)); box-shadow: 0 0 0 1px var(--line); }
@@ -158,7 +170,8 @@ dialog li { margin-bottom: 0.7rem; }
 
 .offline, .toast { position: fixed; z-index: 1; left: 50%; translate: -50% 0; width: max-content; max-width: calc(100vw - 2rem); padding: 0.6rem 1rem; border-radius: 6px; background: var(--notice); box-shadow: 0 0 0 1px var(--line); font-weight: 600; }
 .offline { top: 1rem; }
-.toast { bottom: 1.5rem; }
+/* Clear of the bar at the bottom of a room. */
+.toast { bottom: 5.5rem; }
 .loading { padding: 3rem; }
 
 @media (max-width: 44rem) {
@@ -172,7 +185,7 @@ dialog li { margin-bottom: 0.7rem; }
   .tiles { gap: 0.6rem; }
   .tiles b { font-size: 1rem; }
   .art { aspect-ratio: 0.95; }
-  .room { gap: 0.75rem; }
+  .felt { gap: 0.75rem; padding: 0.65rem 0.75rem; }
   .centre { min-height: 6.5rem; --card-w: 3rem; }
   .seats { grid-template-columns: 1fr 1fr; --card-w: 2rem; }
   /* A full table is taller than a phone: drop the face-down cards and keep the actions and clock in view. */
@@ -180,8 +193,7 @@ dialog li { margin-bottom: 0.7rem; }
   .seats li { padding-block: 0.35rem; }
   .mine:has(> .cards) { display: flex; align-items: center; gap: 0.75rem; --card-w: 2.6rem; }
   .mine:has(> .cards) h2 { margin: 0; }
-  .room > .clock, .room > .actions { position: sticky; bottom: 0; }
-  .room > .actions { bottom: 2rem; margin-bottom: -0.75rem; padding-block: 0.5rem 0.75rem; background: var(--shell); }
+  .felt > .actions { position: sticky; bottom: -0.65rem; margin: 0 -0.75rem -0.65rem; padding: 0.5rem 0.75rem; background: var(--shell); }
   /* Seven cards to a row, so 13 cards stay large enough to tap. */
   .hand { display: grid; grid-template-columns: repeat(7, 1fr); --card-w: 2.8rem; }
   .hand .card { width: auto; height: auto; aspect-ratio: 1 / 1.4; }
