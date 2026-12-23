@@ -1,11 +1,11 @@
-import type { CSSProperties } from 'react';
+import type { CSSProperties, MouseEventHandler } from 'react';
 import { isRed, RANKS, rankOf, SUITS, suitOf, type Card as CardId } from '@cards/engine';
 
 const COURT: Record<string, string> = { J: '♞', Q: '♛', K: '♚' };
 const SUIT_NAMES = ['spades', 'clubs', 'diamonds', 'hearts'];
 
 /** Shows one card, face down when it is null. With onClick it becomes a toggle. */
-export function Card({ card, onClick, selected }: { card: CardId | null; onClick?: () => void; selected?: boolean }) {
+export function Card({ card, onClick, selected }: { card: CardId | null; onClick?: MouseEventHandler; selected?: boolean }) {
   if (card === null) return <span className="card back" role="img" aria-label="Face-down card" />;
   const rank = RANKS[rankOf(card)];
   const label = rank + ' of ' + SUIT_NAMES[suitOf(card)];

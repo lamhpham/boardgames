@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { isFourPairChop, type TienLenView } from '@cards/engine';
-import { Cards, Fan } from './Card';
+import { Cards } from './Card';
 import { useHandOrder } from './handOrder';
+import { MovableHand } from './MovableHand';
 import type { TableProps } from './Room';
 import { seatSpot, Table } from './Table';
 
@@ -50,7 +51,7 @@ export function TienLen({ room, table, nameOf, turnText, act, bar }: TableProps<
           <p>Played by {trick.by === you ? 'you' : nameOf(trick.by)}</p>
         </div>
       )}
-      hand={hand.length > 0 && <Fan cards={hand} selected={selected} onToggle={toggle} />}
+      hand={hand.length > 0 && <MovableHand key={table.round} cards={hand} selected={selected} onToggle={toggle} onMove={arrange} />}
       moves={inRound && (
         <>
           <button onClick={() => arrange([...hand].sort((a, b) => a - b))}>Sort</button>

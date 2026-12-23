@@ -224,6 +224,21 @@ button:disabled, select[aria-disabled='true'] { opacity: 0.45; cursor: not-allow
 .fan .card { display: block; transition: transform 0.12s; }
 .fan .card[aria-pressed='true'] { transform: translateY(-1rem); box-shadow: 0 0 0 3px var(--accent), 0 4px 8px var(--shadow); }
 .fan:not(:has(button)) { padding-block: 0.4rem 0.9rem; }
+/* The Hand of Tien Len. MovableHand.tsx relies on the steps between its cards. */
+.fan.movable { --row-step: 0; position: relative; isolation: isolate; flex: none; height: calc(var(--card-w) * (1.4 + var(--row-step))); margin: 1.4rem 1.5rem 2.4rem; padding: 0; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.movable > span {
+  --step: min(var(--card-w) * 0.68, (100% - var(--card-w)) / max(var(--columns) - 1, 1));
+  position: absolute;
+  z-index: var(--z);
+  left: calc((100% - var(--card-w) - var(--step) * (var(--columns) - 1)) / 2 + var(--column) * var(--step));
+  top: calc(var(--row) * var(--row-step) * var(--card-w));
+  touch-action: none;
+  transition: left 0.2s, top 0.2s, rotate 0.2s, translate 0.2s;
+}
+.movable > :has(:focus-visible) { z-index: 30; }
+.movable > .dragged { transition: rotate 0.12s; filter: drop-shadow(0 12px 8px var(--shadow)); }
+.movable .card { cursor: grab; }
+.movable .dragged .card { cursor: grabbing; scale: 1.06; }
 .moves { display: flex; flex: 1; align-items: center; justify-content: center; gap: 0.6rem; }
 .moves button { flex: 0 1 9rem; }
 .moves input { flex: 0 1 14rem; min-width: 0; min-height: 2.75rem; margin: 0; accent-color: var(--accent); }
@@ -465,6 +480,8 @@ dialog > p + ul { margin-top: 0.7rem; }
   .middle { width: calc(100% - 13rem); }
   .backs { width: 4.4rem; margin-bottom: -0.9rem; --card-w: 1.7rem; }
   .fan { --card-w: 4.9rem; padding: 1.1rem 1rem 2rem; }
+  .fan.movable { margin: 1.1rem 1rem 2rem; }
+  .fan.in-two { --row-step: 0.74; margin-bottom: 0.5rem; }
   .status { font-size: 0.95rem; }
   .dock { padding-inline: 0.75rem; }
   .dock button { padding-inline: 0.7rem; }
@@ -485,6 +502,7 @@ dialog > p + ul { margin-top: 0.7rem; }
   .staked .own small { display: inline; margin-right: 0.4rem; }
   .staked .own .plate .chips { left: auto; right: 0; bottom: calc(100% + 0.4rem); --chip-w: 0.6rem; }
   .staked .fan { --card-w: 3.9rem; }
+  .fan.movable { --card-w: 4.7rem; }
 }
 /* There, Tien Len keeps all its buttons on one line, so that the Hand needs no scrolling. Narrower phones have no room for that. */
 @media (min-width: 22.5rem) and (max-width: 44rem) and (max-height: 38rem) {
