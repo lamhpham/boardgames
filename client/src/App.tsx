@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { RoomView } from '@cards/engine';
-import { Home } from './Home';
+import { Landing } from './Landing';
 import { Room } from './Room';
+import { Shell } from './Shell';
 import { send, socket } from './socket';
 
 const codeInUrl = () => /^\/r\/(\w+)/.exec(location.pathname)?.[1];
@@ -67,7 +68,7 @@ export function App() {
     <>
       {!connected && <p className="offline" role="status">Connection lost. Reconnecting…</p>}
       {room === undefined && <p className="loading">Connecting…</p>}
-      {room === null && <Home name={name} run={run} />}
+      {room === null && <Shell name={name}><Landing run={run} /></Shell>}
       {room && <Room room={room} run={run} leave={leave} />}
       <p className="toast" role="alert" hidden={!error}>{error}</p>
     </>
