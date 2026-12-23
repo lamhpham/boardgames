@@ -45,7 +45,7 @@ One play-through of a **Game**, from the deal to the result.
 _Avoid_: Game, match, hand
 
 **Match**:
-A series of Blackjack or Poker **Rounds** that starts with equal **Chips** and ends with a winner or a draw. Tien Len has no Match.
+A series of Blackjack or Poker **Rounds** in which every **Player** starts with the same number of **Chips**. It goes on until one Player has Chips left; a Blackjack Match also ends when the dealer has won everyone's Chips or the **Host** ends it. Tien Len has no Match.
 _Avoid_: Game, tournament, session
 
 **Chips**:
