@@ -23,13 +23,15 @@ function pointed(e: PointerEvent<HTMLElement>) {
 export function MovableShips({ fleet, onChange }: { fleet: Ship[]; onChange: (fleet: Ship[]) => void }) {
   /** The ship under the finger, and how far from its first square the finger is. */
   const [grip, setGrip] = useState<{ id: string; rows: number; columns: number } | null>(null);
-  /** A click also follows a drag, and must not turn the ship then. */
-  const dragged = useRef(false);
+  /** The pointer has already moved or turned the ship, so the click that follows must do nothing. */
+  const handled = useRef(false);
   const touching = touchingShips(fleet);
 
   function change(ship: Ship, next: Ship) {
     if (next.square !== ship.square || next.upright !== ship.upright) onChange(fleet.map((s) => (s === ship ? next : s)));
   }
+
+  const turn = (ship: Ship) => change(ship, put(ship, rowOf(ship.square), columnOf(ship.square), !ship.upright));
 
   return fleet.map((ship) => (
     <button
@@ -47,7 +49,7 @@ export function MovableShips({ fleet, onChange }: { fleet: Ship[]; onChange: (fl
         if (!e.isPrimary || e.button !== 0) return;
         e.currentTarget.setPointerCapture(e.pointerId);
         const at = pointed(e);
-        dragged.current = false;
+        handled.current = false;
         setGrip({ id: ship.id, rows: at.row - rowOf(ship.square), columns: at.column - columnOf(ship.square) });
       }}
       onPointerMove={(e) => {
@@ -56,13 +58,19 @@ export function MovableShips({ fleet, onChange }: { fleet: Ship[]; onChange: (fl
         const row = at.row - grip.rows;
         const column = at.column - grip.columns;
         if (row === rowOf(ship.square) && column === columnOf(ship.square)) return;
-        dragged.current = true;
+        handled.current = true;
         change(ship, put(ship, row, column));
+      }}
+      onPointerUp={() => {
+        // Not left to the click: phones send none for a tap soon after a quick drag.
+        if (grip?.id !== ship.id || handled.current) return;
+        handled.current = true;
+        turn(ship);
       }}
       onLostPointerCapture={() => setGrip(null)}
       onClick={(e) => {
         // The keyboard clicks without a pointer, which detail 0 shows.
-        if (e.detail === 0 || !dragged.current) change(ship, put(ship, rowOf(ship.square), columnOf(ship.square), !ship.upright));
+        if (e.detail === 0 || !handled.current) turn(ship);
       }}
     />
   ));
