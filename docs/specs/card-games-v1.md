@@ -101,7 +101,7 @@ A website where a **Player** creates a **Private Room** for Tien Len, Blackjack 
 
 - **The server decides everything.** Clients send intentions, and each Player receives only their own view. The server shuffles with a cryptographic random source.
 - **Client messages:** create, join, leave, ready, start and act. Each is answered with an error message or nothing. The server sends an identity on connection and a full Room view after every change.
-- **Identity:** the browser keeps a secret token issued by the server. The public id and random name are derived from it, so the server stores no accounts.
+- **Identity:** the browser keeps a secret token, which it makes itself or, where it cannot, gets from the server. The public id and random name are derived from it, so the server stores no accounts.
 - **Clock:** 20 seconds per turn. Automatic moves are: pass, or the lowest card when leading (Tien Len); the minimum bet, then stand (Blackjack); check, or else fold (Poker).
 - **Leaving:** pressing Leave acts at once and disconnection acts after 30 seconds. The Player places last in Tien Len and is Eliminated in Blackjack and Poker. Chips already in a Poker pot stay there.
 - **Rooms:** one Game per Room, with 4 seats for Tien Len and 6 for the others. A Room closes when it has no Players.
