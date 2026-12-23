@@ -46,8 +46,9 @@ interface Seat {
   result: { outcome: Outcome; net: number } | null;
 }
 
-/** How a match ended. */
-export type BlackjackResult = { kind: 'player'; winner: string } | { kind: 'draw' } | { kind: 'dealer' };
+/** Who won a match. "none" is a match alone that stopped before the dealer won. */
+type Winner = { kind: 'player'; winner: string } | { kind: 'draw' } | { kind: 'dealer' } | { kind: 'none' };
+export type BlackjackResult = Winner & { endedByHost: boolean };
 
 export interface BlackjackView {
   game: 'blackjack';
@@ -140,13 +141,20 @@ export class BlackjackTable implements Table<BlackjackView> {
     const rest = this.active();
     if (rest.length <= 1) {
       // The last player standing wins now, so an unfinished bet goes back.
-      rest.forEach(([, s]) => {
-        if (this.playing) s.chips += s.bet;
-        s.bet = 0;
-      });
-      this.endRound();
+      this.returnBets();
+      this.finish(rest.length ? { kind: 'player', winner: rest[0][0] } : { kind: 'none' });
     } else if (this.phase === 'betting') this.dealWhenReady();
     else if (this.turn === id) this.nextTurn();
+  }
+
+  endMatch() {
+    if (!this.matchActive) throw new RuleError('No match is being played.');
+    this.returnBets();
+    const rest = this.active();
+    const most = Math.max(...rest.map(([, s]) => s.chips));
+    const leaders = rest.filter(([, s]) => s.chips === most);
+    if (this.solo()) this.finish({ kind: 'none' }, true);
+    else this.finish(leaders.length === 1 ? { kind: 'player', winner: leaders[0][0] } : { kind: 'draw' }, true);
   }
 
   view(viewer: string): BlackjackView {
@@ -238,16 +246,28 @@ export class BlackjackTable implements Table<BlackjackView> {
       seat.result = { outcome, net: payout - seat.bet };
       seat.out = seat.chips === 0;
     }
-    this.endRound();
+    const rest = this.active();
+    if (rest.length > 1 || (rest.length === 1 && this.solo())) this.endRound();
+    else this.finish(rest.length ? { kind: 'player', winner: rest[0][0] } : { kind: 'dealer' });
+  }
+
+  /** Undoes the bets of an unfinished round. Between rounds they are already settled. */
+  private returnBets() {
+    for (const [, seat] of this.active()) {
+      if (this.playing) seat.chips += seat.bet;
+      seat.bet = 0;
+    }
   }
 
   private endRound() {
     this.phase = 'idle';
     this.turn = null;
     this.step++;
-    const rest = this.active();
-    if (rest.length > 1 || (rest.length === 1 && this.solo())) return;
+  }
+
+  private finish(winner: Winner, endedByHost = false) {
+    this.endRound();
     this.matchActive = false;
-    this.final = rest.length ? { kind: 'player', winner: rest[0][0] } : { kind: 'dealer' };
+    this.final = { ...winner, endedByHost };
   }
 }

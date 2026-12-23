@@ -30,11 +30,16 @@ export function Room({ room, run, leave }: { room: LiveRoom; run: Run; leave: ()
   const { table, you } = room;
   const rules = useRef<HTMLDialogElement>(null);
   const { muted, toggleMuted } = useTurnSignal(table, you);
+  const endMatch = () => {
+    const alone = table?.game === 'blackjack' && table.seats.length === 1;
+    if (confirm('End the match now? Open bets are returned' + (alone ? '.' : ', and the player with the most chips wins.'))) void run('endMatch');
+  };
   const bar = (
     <>
       <button onClick={leave}>Leave</button>
       <button onClick={() => rules.current?.showModal()}>Rules</button>
       <button aria-label="Mute sound" aria-pressed={muted} title={muted ? 'Sound is off' : 'Sound is on'} onClick={toggleMuted}>{muted ? '🔇' : '🔊'}</button>
+      {table?.game === 'blackjack' && table.matchActive && you === room.hostId && <button onClick={endMatch}>End match</button>}
     </>
   );
   const nameOf = (id: string) => room.players.find((p) => p.id === id)?.name ?? 'Player who left';
@@ -92,11 +97,12 @@ function blackjackTitle(result: BlackjackResult, nameOf: (id: string) => string)
     case 'player': return nameOf(result.winner) + ' wins the match';
     case 'dealer': return 'The dealer wins the match';
     case 'draw': return 'The match is a draw';
+    case 'none': return 'The match ends without a winner';
   }
 }
 
 /** What the panel shows of the round that just ended: a title, the cards everyone shared, and a row per seat. */
-function lastRound(table: RoomView['table'], nameOf: (id: string) => string): { title?: string; shared?: CardLineProps; rows: Row[] } {
+function lastRound(table: RoomView['table'], nameOf: (id: string) => string): { title?: string; note?: string; shared?: CardLineProps; rows: Row[] } {
   if (table?.game === 'tienlen' && table.results) {
     return {
       title: `${nameOf(table.results[0].id)} wins round ${table.round}`,
@@ -109,6 +115,7 @@ function lastRound(table: RoomView['table'], nameOf: (id: string) => string): { 
     const { dealer, dealerTotal, final } = table;
     return {
       title: blackjackTitle(final, nameOf),
+      note: final.endedByHost ? 'The host ended the match.' : undefined,
       shared: { label: 'Dealer', cards: dealer, text: dealerTotal === null ? '' : dealerTotal + (dealerTotal > 21 ? ', bust' : '') },
       rows: table.seats.map((s) => ({ id: s.id, about: s.chips + ' chips', line: { label: 'Hand', cards: s.cards, text: noteOf(s) } })),
     };
@@ -150,7 +157,7 @@ function RoomPanel({ room, run, nameOf }: { room: RoomView; run: Run; nameOf: (i
   const hostName = room.players.find((p) => p.id === hostId)?.name;
   const [firstStart, laterStart] = hasMatches ? ['Start match', 'Start new match'] : ['Start round', 'Deal next round'];
   const startLabel = table ? laterStart : firstStart;
-  const { title = name + ' room', shared, rows: seated } = lastRound(table, nameOf);
+  const { title = name + ' room', note, shared, rows: seated } = lastRound(table, nameOf);
   // A result can include players who left, and miss players who came during the round.
   const rows: Row[] = [
     ...seated.filter((row) => row.place || row.line?.cards.length || room.players.some((p) => p.id === row.id)),
@@ -182,7 +189,7 @@ function RoomPanel({ room, run, nameOf }: { room: RoomView; run: Run; nameOf: (i
 
   return (
     <section className="room-panel" aria-label="Room">
-      <header><h1>{title}{you !== hostId && <small>{settingsText(room.settings)}</small>}</h1><span>{room.players.length} of {maxPlayers}</span></header>
+      <header><h1>{title}{note && <small>{note}</small>}{you !== hostId && <small>{settingsText(room.settings)}</small>}</h1><span>{room.players.length} of {maxPlayers}</span></header>
       {you === hostId && (
         <div className="settings">
           <SettingsFields game={room.game} settings={room.settings} onChange={(settings) => void run('settings', settings)} />

@@ -339,3 +339,39 @@ test('no timer outlives a room that closes between rounds', () => {
     expect(jest.getTimerCount()).toBe(0);
   }
 });
+
+test('the host ends a Blackjack match during a round or the wait after it, and no clock runs on', () => {
+  for (const between of [false, true]) {
+    const room = roomWith('blackjack', 'a', 'b');
+    room.start('a');
+    if (between) finishRound(room);
+    expect(() => room.endMatch('b')).toThrow('Only the host can end the match.');
+    room.endMatch('a');
+    expect(room.view('b')).toMatchObject({ msLeft: null, startBlocked: null, table: { matchActive: false, final: { endedByHost: true } } });
+    expect(jest.getTimerCount()).toBe(0);
+    room.start('a');
+    expect(room.view('b').table).toMatchObject({ round: 1, seats: [{ chips: 1000 }, { chips: 1000 }], final: null });
+    room.endMatch('a');
+  }
+});
+
+test('an eliminated host can still end the match', () => {
+  const room = roomWith('blackjack', 'a', 'b', 'c');
+  const seatOfHost = () => {
+    const table = room.view('a').table!;
+    if (table.game !== 'blackjack') throw new Error('wrong game');
+    return { ...table, me: table.seats[0] };
+  };
+  // Betting the most and always hitting soon costs the host all their chips.
+  while (!room.view('a').table || !seatOfHost().me.out) {
+    room.start('a');
+    room.act('a', { type: 'bet', amount: seatOfHost().bets!.max });
+    while (seatOfHost().playing) {
+      if (seatOfHost().turn === 'a') room.act('a', { type: 'hit' });
+      else jest.advanceTimersByTime(TURN_MS);
+    }
+  }
+  expect(seatOfHost().matchActive).toBe(true);
+  room.endMatch('a');
+  expect(seatOfHost()).toMatchObject({ matchActive: false, final: { endedByHost: true } });
+});

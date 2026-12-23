@@ -110,6 +110,7 @@ export function createApp() {
       room.changeSettings(me.id, parseSettings(room.game, payload));
     });
     on('start', () => myRoom(me.id).start(me.id));
+    on('endMatch', () => myRoom(me.id).endMatch(me.id));
     on('act', (action) => myRoom(me.id).act(me.id, action));
 
     socket.on('disconnect', () => {

@@ -23,6 +23,8 @@ export interface Table<View = unknown> {
   /** Plays the safe automatic move for whoever ran out of time. */
   timeout(): void;
   leave(id: string): void;
+  /** Ends the match early. Only games whose match may be ended early have it. */
+  endMatch?(): void;
   view(viewer: string): View;
 }
 

@@ -189,3 +189,25 @@ test('bad requests get an error and do not stop the server', async () => {
   expect(await a.send('leave')).toBeNull();
   expect(a.state.room).toBeNull();
 });
+
+test('only the host can end a match early, and only in Blackjack', async () => {
+  for (const game of ['blackjack', 'tienlen', 'poker'] as const) {
+    const [host, friend] = [await player(), await player()];
+    expect(await host.send('create', choice(game))).toBeNull();
+    expect(await friend.send('join', host.state.room!.code)).toBeNull();
+    await friend.send('ready', true);
+    expect(await host.send('start')).toBeNull();
+    expect(await friend.send('endMatch')).toBe('Only the host can end the match.');
+    if (game !== 'blackjack') {
+      expect(await host.send('endMatch')).toBe('Only a Blackjack match can be ended early.');
+      continue;
+    }
+    expect(await host.send('endMatch')).toBeNull();
+    // Answered after the result was broadcast, so the friend has it too.
+    await friend.send('ready', true);
+    for (const { state } of [host, friend]) {
+      expect(state.room!.table).toMatchObject({ matchActive: false, final: { kind: 'draw', endedByHost: true } });
+    }
+    expect(await host.send('endMatch')).toBe('No match is being played.');
+  }
+});
