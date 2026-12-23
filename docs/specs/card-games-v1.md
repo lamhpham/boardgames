@@ -10,7 +10,7 @@ I want to play card games online with my friends in real time. Existing sites su
 
 ## Solution
 
-A website where a **Player** creates a **Private Room** for Tien Len, Blackjack or Poker and shares its **Room Code** or invite link. Friends join without an account, each with a random name. The server runs the rules, keeps every **Hand** secret, limits each turn to 20 seconds, and holds a dropped Player's seat for 30 seconds.
+A website where a **Player** creates a **Private Room** for Tien Len, Blackjack or Poker and shares its **Room Code** or invite link. Friends join without an account, each with a random name. The server runs the rules, keeps every **Hand** secret, limits each turn to the response time the **Host** chose, and holds a dropped Player's seat for 30 seconds.
 
 ## User Stories
 
@@ -25,14 +25,16 @@ A website where a **Player** creates a **Private Room** for Tien Len, Blackjack 
 7. As a Host, I want my Room to be reachable only by code or link, so that strangers do not find it.
 8. As a Player, I want to see who is seated, who is the Host and who is ready, so that I know what we are waiting for.
 9. As a Player, I want to say I am ready or not ready, so that the first Round does not start without me.
-10. As a Host, I want to start only with at least two Players and everyone else ready, so that nobody is caught out.
+10. As a Host, I want to start only with enough Players for the Game and everyone else ready, so that nobody is caught out.
 11. As a Player, I want to read the rules inside the Room, so that I can check them while playing.
 12. As a Player, I want to leave a Room, with a warning during play, so that I do not lose my seat by accident.
 13. As a Player, I want the Host role to pass to the next connected Player when the Host leaves or times out, so that the Room can go on.
 
+The Host also chooses the maximum number of Players and the response time when creating a Room. Stories for this are in https://github.com/lamhpham/boardgames/issues/22.
+
 ### Turns and connection
 
-14. As a Player, I want to see whose turn it is and how much time is left, so that I can follow the play.
+14. As a Player, I want to see whose turn it is and how much time is left when there is a limit, so that I can follow the play.
 15. As a Player, I want a safe automatic move when someone runs out of time, so that nobody blocks the table.
 16. As a Player, I want my seat, Hand and score back after a refresh or a short disconnection, so that a bad connection does not end my game.
 17. As a Player, I want to see who is reconnecting, so that I understand a delay.
@@ -100,11 +102,12 @@ A website where a **Player** creates a **Private Room** for Tien Len, Blackjack 
   ```
 
 - **The server decides everything.** Clients send intentions, and each Player receives only their own view. The server shuffles with a cryptographic random source.
-- **Client messages:** create, join, leave, ready, start and act. Each is answered with an error message or nothing. The server sends an identity on connection and a full Room view after every change.
+- **Client messages:** create, join, leave, ready, start and act. Create carries the Game and the Room settings. Each is answered with an error message or nothing. The server sends an identity on connection and a full Room view after every change.
 - **Identity:** the browser keeps a secret token, which it makes itself or, where it cannot, gets from the server. The public id and random name are derived from it, so the server stores no accounts.
-- **Clock:** 20 seconds per turn. Automatic moves are: pass, or the lowest card when leading (Tien Len); the minimum bet, then stand (Blackjack); check, or else fold (Poker).
+- **Room settings:** maximum Players, from the Game's minimum of 2 to its limit, and response time, which is 10, 20 or 30 seconds or no limit. The defaults are the Game's limit and 20 seconds. The Host chooses them when creating the Room, the server checks them, and the Room view shows them to everyone.
+- **Clock:** the response time covers each turn and each Blackjack bet. With no limit no turn clock runs, and a connected Player is waited for however long it takes. A lost seat is still freed after 30 seconds, and the next Round is still dealt after 15 seconds. Automatic moves are: pass, or the lowest card when leading (Tien Len); the minimum bet, then stand (Blackjack); check, or else fold (Poker).
 - **Leaving:** pressing Leave acts at once and disconnection acts after 30 seconds. The Player places last in Tien Len and is Eliminated in Blackjack and Poker. Chips already in a Poker pot stay there.
-- **Rooms:** one Game per Room, with 4 seats for Tien Len and 6 for the others. A Room closes when it has no Players.
+- **Rooms:** one Game per Room, with at most 4 seats for Tien Len and 6 for the others, or fewer if the Host chose so. A Room closes when it has no Players.
 - **Starting Rounds:** the Host starts the first Round in a Room and the first of each Match. Later Rounds are dealt 15 seconds after the last one ends, or sooner by the Host. Readiness is needed only when no Match is in progress; a Tien Len Round that is due waits for it.
 - **Tien Len instant win:** each other Player pays the winner the last-place amount. The source rules do not cover this.
 - **Tien Len late chop:** before a trick that four pairs in a row could beat closes, each passed Player with at least 8 cards who has not passed on that exact top play gets one turn to chop or pass, unless the play leaves one Player in the Round, which ends it at once. It depends only on public facts, so the pause does not reveal a bomb.
@@ -118,7 +121,7 @@ A website where a **Player** creates a **Private Room** for Tien Len, Blackjack 
 - A good test drives behaviour through a public interface and checks what a Player would see. It does not inspect private state.
 - **Seam 1, the running server:** real Socket.IO clients against a server on a free port. Covers joining, secrecy of Hands, reconnecting and bad requests.
 - **Seam 2, the table interface:** a known deck, then moves, then the view. Covers the rules, which are too many and too dependent on exact cards to test through the network.
-- Both seams exist in the prototype. Room timing (30-second seats, 20-second turns) is tested on the Room itself with fake timers, because waiting in real time would be slow.
+- Both seams exist in the prototype. Room timing (30-second seats, each response time and no limit) is tested on the Room itself with fake timers, because waiting in real time would be slow.
 - Small rule functions, such as Hand ranking, side pots and set recognition, have table-driven tests.
 - Random play-throughs check that Tien Len Rounds and Poker Matches always end, and that Poker never creates or loses Chips when nobody leaves.
 - The client has no automated tests. It was checked by hand with Playwright.

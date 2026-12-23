@@ -3,7 +3,8 @@ import type { Card } from './cards';
 /** A move the rules do not allow. The message is shown to the player. */
 export class RuleError extends Error {}
 
-export const TURN_SECONDS = 20;
+/** The response times a Host can choose. null is no limit. */
+export const RESPONSE_SECONDS = [10, 20, 30, null] as const;
 /** The wait between a result and the automatic deal of the next round. */
 export const DEAL_SECONDS = 15;
 export const START_CHIPS = 1000;

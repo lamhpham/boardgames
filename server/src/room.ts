@@ -1,5 +1,5 @@
 import { randomInt } from 'node:crypto';
-import { DEAL_SECONDS, DECK, GAMES, RuleError, TURN_SECONDS, type GameId, type RoomView, type Table, type TableView } from '@cards/engine';
+import { DEAL_SECONDS, DECK, field, GAMES, RESPONSE_SECONDS, RuleError, type GameId, type RoomView, type Settings, type Table, type TableView } from '@cards/engine';
 
 export const RECONNECT_MS = 30_000;
 
@@ -20,6 +20,19 @@ function shuffledDeck() {
   return deck;
 }
 
+/** Reads the settings a client sent. */
+export function parseSettings(game: GameId, payload: unknown): Settings {
+  const { minPlayers, seats } = GAMES[game];
+  const maxPlayers = field(payload, 'maxPlayers');
+  if (typeof maxPlayers !== 'number' || !Number.isInteger(maxPlayers) || maxPlayers < minPlayers || maxPlayers > seats) {
+    throw new RuleError(`Choose from ${minPlayers} to ${seats} players.`);
+  }
+  const wanted = field(payload, 'responseSeconds');
+  const responseSeconds = RESPONSE_SECONDS.find((seconds) => seconds === wanted);
+  if (responseSeconds === undefined) throw new RuleError('Choose a response time of 10, 20 or 30 seconds, or no limit.');
+  return { maxPlayers, responseSeconds };
+}
+
 export class Room {
   readonly players: Player[] = [];
   private readonly table: Table<TableView>;
@@ -35,6 +48,7 @@ export class Room {
   constructor(
     readonly code: string,
     readonly game: GameId,
+    private readonly settings: Settings,
     /** Called after every change. The room is finished once it has no players. */
     private readonly onChange: (room: Room) => void,
   ) {
@@ -42,7 +56,7 @@ export class Room {
   }
 
   join(id: string, name: string) {
-    if (this.players.length >= GAMES[this.game].seats) throw new RuleError('This room is full.');
+    if (this.players.length >= this.settings.maxPlayers) throw new RuleError('This room is full.');
     this.players.push({ id, name, ready: false, expiry: null });
     this.hostId ||= id;
     this.changed();
@@ -93,6 +107,7 @@ export class Room {
       game: this.game,
       you: id,
       hostId: this.hostId,
+      settings: this.settings,
       players: this.players.map((p) => ({ id: p.id, name: p.name, ready: p.ready, connected: !p.expiry })),
       startBlocked: this.startBlocked(),
       msLeft: this.timer ? Math.max(0, this.deadline - Date.now()) : null,
@@ -109,7 +124,7 @@ export class Room {
   private startBlocked(): string | null {
     if (this.table.playing) return 'A round is in progress.';
     if (this.table.matchActive) return null;
-    if (this.players.length < 2) return 'Waiting for one more player.';
+    if (this.players.length < GAMES[this.game].minPlayers) return 'Waiting for one more player.';
     const waiting = this.players.filter((p) => p.id !== this.hostId && !p.ready);
     return waiting.length ? 'Waiting for ' + waiting.map((p) => p.name).join(', ') + ' to be ready.' : null;
   }
@@ -131,10 +146,13 @@ export class Room {
       this.stopClock();
       this.dealDue = false;
       if (this.table.playing && this.players.length) {
-        this.runClock(TURN_SECONDS, () => {
-          this.table.timeout();
-          this.changed();
-        });
+        const { responseSeconds } = this.settings;
+        if (responseSeconds !== null) {
+          this.runClock(responseSeconds, () => {
+            this.table.timeout();
+            this.changed();
+          });
+        }
       } else if (this.roundFollows()) {
         this.runClock(DEAL_SECONDS, () => {
           this.timer = null;

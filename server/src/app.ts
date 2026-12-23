@@ -1,11 +1,11 @@
 import { randomInt } from 'node:crypto';
 import { createServer } from 'node:http';
 import { join } from 'node:path';
-import { GAMES, RuleError, type GameId } from '@cards/engine';
+import { field, GAMES, RuleError, type GameId } from '@cards/engine';
 import sirv from 'sirv';
 import { Server } from 'socket.io';
 import { identify, type Identity } from './identity';
-import { Room } from './room';
+import { parseSettings, Room } from './room';
 
 const CODE_LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const MAX_ROOMS = 1000;
@@ -63,13 +63,15 @@ export function createApp() {
     }
   }
 
-  function create(game: unknown, me: Identity) {
+  function create(payload: unknown, me: Identity) {
+    const game = field(payload, 'game');
     if (typeof game !== 'string' || !Object.hasOwn(GAMES, game)) throw new RuleError('Unknown game.');
+    const settings = parseSettings(game as GameId, payload);
     if (rooms.size >= MAX_ROOMS) throw new RuleError('The server is full. Try again later.');
     let code: string;
     do code = Array.from({ length: 6 }, () => CODE_LETTERS[randomInt(CODE_LETTERS.length)]).join('');
     while (rooms.has(code));
-    const room = new Room(code, game as GameId, publish);
+    const room = new Room(code, game as GameId, settings, publish);
     enter(room, me);
     rooms.set(code, room);
   }
@@ -91,7 +93,7 @@ export function createApp() {
         if (typeof ack === 'function') ack(error);
       });
 
-    on('create', (game) => create(game, me));
+    on('create', (payload) => create(payload, me));
     on('join', (code) => {
       const room = typeof code === 'string' ? rooms.get(code.trim().toUpperCase()) : undefined;
       if (!room) throw new RuleError('No room has that code. It may have closed.');

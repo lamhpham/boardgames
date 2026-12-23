@@ -6,6 +6,7 @@ import { Blackjack, noteOf } from './Blackjack';
 import { Cards } from './Card';
 import { Poker } from './Poker';
 import { Rules } from './Rules';
+import { settingsText } from './settingsText';
 import { NextRound, type LiveRoom } from './Table';
 import { TienLen } from './TienLen';
 import { useTurnSignal } from './turnSignal';
@@ -61,6 +62,7 @@ export function Room({ room, run, leave }: { room: LiveRoom; run: Run; leave: ()
         </>
       )}
       <dialog ref={rules} aria-label="Rules">
+        <p>{settingsText(room.settings)}</p>
         <Rules game={room.game} />
         <form method="dialog"><button className="primary">Close rules</button></form>
       </dialog>
@@ -133,7 +135,8 @@ function RoomPanel({ room, run, nameOf }: { room: RoomView; run: Run; nameOf: (i
   const [copied, setCopied] = useState(false);
   const [showLink, setShowLink] = useState(false);
   const { table, you, hostId } = room;
-  const { name, seats, hasMatches } = GAMES[room.game];
+  const { name, hasMatches } = GAMES[room.game];
+  const { maxPlayers } = room.settings;
   const me = room.players.find((p) => p.id === you)!;
   const hostName = room.players.find((p) => p.id === hostId)?.name;
   const [firstStart, laterStart] = hasMatches ? ['Start match', 'Start new match'] : ['Start round', 'Deal next round'];
@@ -170,7 +173,7 @@ function RoomPanel({ room, run, nameOf }: { room: RoomView; run: Run; nameOf: (i
 
   return (
     <section className="room-panel" aria-label="Room">
-      <header><h1>{title}</h1><span>{room.players.length} of {seats}</span></header>
+      <header><h1>{title}<small>{settingsText(room.settings)}</small></h1><span>{room.players.length} of {maxPlayers}</span></header>
       <ul>
         {shared && shared.cards.length > 0 && <li><b>{shared.label}</b><CardLine {...shared} /></li>}
         {rows.map(({ id, place, delta, about, line }) => {
@@ -191,7 +194,7 @@ function RoomPanel({ room, run, nameOf }: { room: RoomView; run: Run; nameOf: (i
             </li>
           );
         })}
-        {Array.from({ length: seats - room.players.length }, (_, i) => <li key={i} className="empty"><span className="avatar" />Empty seat</li>)}
+        {Array.from({ length: maxPlayers - room.players.length }, (_, i) => <li key={i} className="empty"><span className="avatar" />Empty seat</li>)}
       </ul>
       <footer>
         <button className="invite" onClick={() => void invite()}>

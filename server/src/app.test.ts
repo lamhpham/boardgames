@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { createConnection, type AddressInfo } from 'node:net';
-import type { RoomView } from '@cards/engine';
+import { defaultSettings, type GameId, type RoomView } from '@cards/engine';
 import { io as connect, type Socket } from 'socket.io-client';
 import { createApp } from './app';
 import type { Identity } from './identity';
@@ -33,10 +33,12 @@ async function player(token?: string) {
   return { socket, state, me, send };
 }
 
+const choice = (game: GameId) => ({ game, ...defaultSettings(game) });
+
 async function pair() {
   const a = await player();
   const b = await player();
-  expect(await a.send('create', 'poker')).toBeNull();
+  expect(await a.send('create', choice('poker'))).toBeNull();
   expect(await b.send('join', a.state.room!.code.toLowerCase())).toBeNull();
   await b.send('ready', true);
   expect(await a.send('start')).toBeNull();
@@ -67,7 +69,7 @@ test('the same token gets its seat back, and a new one does not', async () => {
 
 test('joining the room you already sit in works from a second tab, without a second seat', async () => {
   const host = await player();
-  expect(await host.send('create', 'poker')).toBeNull();
+  expect(await host.send('create', choice('poker'))).toBeNull();
   const { code } = host.state.room!;
   const tab = await player();
   const otherTab = await player(tab.me.token);
@@ -75,7 +77,7 @@ test('joining the room you already sit in works from a second tab, without a sec
   for (const { state } of [tab, otherTab]) expect(state.room!.players.map((p) => p.id)).toEqual([host.me.id, tab.me.id]);
 
   const other = await player();
-  expect(await other.send('create', 'poker')).toBeNull();
+  expect(await other.send('create', choice('poker'))).toBeNull();
   expect(await tab.send('join', other.state.room!.code)).toBe('Leave your current room first.');
 });
 
@@ -90,7 +92,7 @@ test('a silent disconnection is noticed within 15 seconds, and never before 10',
 
 test('two tabs that connect with the same new token are one player with one seat', async () => {
   const host = await player();
-  expect(await host.send('create', 'poker')).toBeNull();
+  expect(await host.send('create', choice('poker'))).toBeNull();
   const { code } = host.state.room!;
   const token = randomUUID();
   const tabs = await Promise.all([player(token), player(token)]);
@@ -135,14 +137,38 @@ test('every player gets the time left before the next deal, until the host deals
   expect(a.state.room!.msLeft).toBeGreaterThan(15_000);
 });
 
+test('everyone sees the settings the host chose, and a visitor is told when the room is full', async () => {
+  const [host, friend, visitor] = [await player(), await player(), await player()];
+  expect(await host.send('create', { game: 'blackjack', maxPlayers: 2, responseSeconds: null })).toBeNull();
+  const { code } = host.state.room!;
+  expect(await friend.send('join', code)).toBeNull();
+  for (const { state } of [host, friend]) expect(state.room!.settings).toEqual({ maxPlayers: 2, responseSeconds: null });
+  expect(await visitor.send('join', code)).toBe('This room is full.');
+  expect(visitor.state.room).toBeNull();
+});
+
+test('missing or invalid settings are refused with a message, and no room is made', async () => {
+  const a = await player();
+  const tienlen = { game: 'tienlen', maxPlayers: 4, responseSeconds: 20 };
+  for (const maxPlayers of [undefined, null, 1, 5, 2.5, '3']) {
+    expect(await a.send('create', { ...tienlen, maxPlayers })).toBe('Choose from 2 to 4 players.');
+  }
+  for (const responseSeconds of [undefined, 0, 15, '20', [20]]) {
+    expect(await a.send('create', { ...tienlen, responseSeconds })).toBe('Choose a response time of 10, 20 or 30 seconds, or no limit.');
+  }
+  expect(a.state.room).toBeNull();
+  expect(await a.send('create', { ...tienlen, maxPlayers: 2, responseSeconds: 10 })).toBeNull();
+});
+
 test('bad requests get an error and do not stop the server', async () => {
   const a = await player('not-a-token');
   expect(await a.send('join', 'ZZZZZZ')).toMatch('No room');
   expect(await a.send('join', { evil: 1 })).toMatch('No room');
-  expect(await a.send('create', '__proto__')).toBe('Unknown game.');
+  expect(await a.send('create', { ...choice('poker'), game: '__proto__' })).toBe('Unknown game.');
+  expect(await a.send('create')).toBe('Unknown game.');
   expect(await a.send('act', { type: 'fold' })).toBe('You are not in a room.');
-  expect(await a.send('create', 'blackjack')).toBeNull();
-  expect(await a.send('create', 'blackjack')).toMatch('current room');
+  expect(await a.send('create', choice('blackjack'))).toBeNull();
+  expect(await a.send('create', choice('blackjack'))).toMatch('current room');
   expect(await a.send('leave')).toBeNull();
   expect(a.state.room).toBeNull();
 });

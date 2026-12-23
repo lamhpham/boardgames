@@ -1,5 +1,5 @@
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
-import { DEAL_SECONDS, seatsAfter, TURN_SECONDS, type Card, type RoomView, type TableView } from '@cards/engine';
+import { DEAL_SECONDS, seatsAfter, type Card, type RoomView, type TableView } from '@cards/engine';
 import { Avatar } from './Avatar';
 import { Cards } from './Card';
 import { Chips } from './Chips';
@@ -86,6 +86,7 @@ export function Table({ room, table, seats, nameOf, status, middle, hand, bar, m
                 away={room.players.some((p) => p.id === id && !p.connected)}
                 spot={seatSpot(ids, you, id)}
                 deadline={room.deadline}
+                responseSeconds={room.settings.responseSeconds}
               />
             ))}
           </ul>
@@ -118,9 +119,10 @@ interface SeatProps {
   away: boolean;
   spot: CSSProperties;
   deadline: number | null;
+  responseSeconds: number | null;
 }
 
-function Seat({ seat, name, picture, mine, bottom, host, away, spot, deadline }: SeatProps) {
+function Seat({ seat, name, picture, mine, bottom, host, away, spot, deadline, responseSeconds }: SeatProps) {
   const note = [seat.note, away && 'Reconnecting'].filter(Boolean).join(', ');
   return (
     <li className={'seat' + (bottom ? ' own' : '') + (seat.active ? ' active' : '') + (seat.dim ? ' dim' : '')} style={spot} aria-current={seat.active}>
@@ -132,7 +134,7 @@ function Seat({ seat, name, picture, mine, bottom, host, away, spot, deadline }:
         {host && <span className="star" role="img" aria-label="Host" title="Host">★</span>}
         {seat.cards > 0 && <span className="count" role="img" aria-label={seat.cards + (seat.cards === 1 ? ' card left' : ' cards left')}>{seat.cards}</span>}
         {seat.dealer && <span className="dealer" role="img" aria-label="Dealer button" title="Dealer button">D</span>}
-        {seat.active && deadline !== null && <TimeLeft deadline={deadline} />}
+        {seat.active && deadline !== null && responseSeconds !== null && <TimeLeft deadline={deadline} total={responseSeconds} />}
         {mine && !!seat.chips && <Chips amount={seat.chips} />}
       </div>
       {!!seat.bet && <span className="bet" role="img" aria-label={'Bet ' + seat.bet}><Chips amount={seat.bet} /><b>{seat.bet}</b></span>}
@@ -140,8 +142,8 @@ function Seat({ seat, name, picture, mine, bottom, host, away, spot, deadline }:
   );
 }
 
-function TimeLeft({ deadline }: { deadline: number }) {
-  const seconds = Math.ceil(useSecondsLeft(deadline, TURN_SECONDS));
+function TimeLeft({ deadline, total }: { deadline: number; total: number }) {
+  const seconds = Math.ceil(useSecondsLeft(deadline, total));
   return <b className={'time' + (seconds <= 5 ? ' late' : '')} role="timer" aria-label={seconds + ' seconds left'}>{seconds}</b>;
 }
 

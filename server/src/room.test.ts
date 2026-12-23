@@ -1,11 +1,17 @@
-import { TURN_SECONDS, type GameId } from '@cards/engine';
+import { defaultSettings, type GameId, type Settings } from '@cards/engine';
 import { RECONNECT_MS, Room } from './room';
 
 beforeEach(() => jest.useFakeTimers());
 afterEach(() => jest.useRealTimers());
 
-function roomWith(game: GameId, ...ids: string[]) {
-  const room = new Room('ABCDEF', game, () => {});
+const GAME_IDS = ['tienlen', 'blackjack', 'poker'] as const;
+/** The default response time. */
+const TURN_MS = 20_000;
+
+const roomWith = (game: GameId, ...ids: string[]) => roomSet(game, {}, ...ids);
+
+function roomSet(game: GameId, settings: Partial<Settings>, ...ids: string[]) {
+  const room = new Room('ABCDEF', game, { ...defaultSettings(game), ...settings }, () => {});
   ids.forEach((id) => room.join(id, id));
   ids.slice(1).forEach((id) => room.setReady(id, true));
   return room;
@@ -23,8 +29,14 @@ test('only the host starts, once everyone is ready', () => {
   expect(room.view('a').table!.round).toBe(1);
 });
 
-test('a room has a seat limit', () => {
+test('a room has the seats of its game unless the host chose fewer', () => {
   expect(() => roomWith('tienlen', 'a', 'b', 'c', 'd', 'e')).toThrow('full');
+  const room = roomSet('poker', { maxPlayers: 3 }, 'a', 'b', 'c');
+  expect(() => room.join('d', 'd')).toThrow('This room is full.');
+  expect(room.view('b').settings).toEqual({ maxPlayers: 3, responseSeconds: 20 });
+  room.leave('b');
+  room.join('d', 'd');
+  expect(room.players.map((p) => p.id)).toEqual(['a', 'c', 'd']);
 });
 
 test('a dropped player keeps the seat for 30 seconds, then the host role moves on', () => {
@@ -39,16 +51,54 @@ test('a dropped player keeps the seat for 30 seconds, then the host role moves o
   expect(room.view('c')).toMatchObject({ hostId: 'b', players: [{ id: 'b', connected: true }, { id: 'c' }] });
 });
 
-test('turns run out after 20 seconds and play goes on', () => {
-  const room = roomWith('tienlen', 'a', 'b');
+/** Starts a round that is still being played: a dealt instant win ends a Tien Len round at once, so it deals again. */
+function startPlay(room: Room) {
+  do room.start('a');
+  while (!room.view('a').table!.playing);
+}
+
+// In Blackjack the first thing to run out is the time to bet.
+test.each(GAME_IDS.flatMap((game) => ([10, 20, 30] as const).map((seconds) => [game, seconds] as const)))(
+  'a %s turn runs out after the chosen %i seconds and play goes on', (game, seconds) => {
+    const room = roomSet(game, { responseSeconds: seconds }, 'a', 'b');
+    startPlay(room);
+    const before = room.view('a').table!;
+    expect(room.view('b').msLeft).toBe(seconds * 1000);
+    jest.advanceTimersByTime(seconds * 1000 - 1);
+    expect(room.view('a').table).toEqual(before);
+    jest.advanceTimersByTime(1);
+    expect(room.view('a').table).not.toEqual(before);
+  },
+);
+
+test.each(GAME_IDS)('with no limit, a connected player is waited for in %s, however long it takes', (game) => {
+  const room = roomSet(game, { responseSeconds: null }, 'a', 'b');
+  startPlay(room);
+  const before = room.view('a');
+  expect(before.msLeft).toBeNull();
+  jest.advanceTimersByTime(24 * 60 * 60 * 1000);
+  expect(room.view('a')).toEqual(before);
+});
+
+test('with no limit, a disconnected player still loses the seat after 30 seconds and play goes on', () => {
+  const room = roomSet('poker', { responseSeconds: null }, 'a', 'b', 'c');
   room.start('a');
-  // A dealt instant win ends the round at once, so deal again.
-  while (!room.view('a').table!.playing) room.start('a');
-  const before = room.view('a').table!;
-  jest.advanceTimersByTime(19_999);
-  expect(room.view('a').table).toEqual(before);
+  const turn = room.view('a').table!.turn!;
+  room.disconnected(turn);
+  jest.advanceTimersByTime(29_999);
+  expect(room.view('a').table!.turn).toBe(turn);
   jest.advanceTimersByTime(1);
-  expect(room.view('a').table).not.toEqual(before);
+  expect(room.players.map((p) => p.id)).not.toContain(turn);
+  expect(room.view(room.players[0].id).table).toMatchObject({ playing: true, turn: expect.not.stringMatching(turn) });
+});
+
+test('with no limit, the next round is still dealt after 15 seconds', () => {
+  const room = roomSet('poker', { responseSeconds: null }, 'a', 'b');
+  room.start('a');
+  room.act(room.view('a').table!.turn!, { type: 'fold' });
+  expect(room.view('b').msLeft).toBe(15_000);
+  jest.advanceTimersByTime(15_000);
+  expect(room.view('b')).toMatchObject({ msLeft: null, table: { round: 2, playing: true } });
 });
 
 test('late arrivals play the next round in Tien Len but wait for the next match in Poker', () => {
@@ -78,7 +128,7 @@ test('the room is empty, with no timers left, once everyone has gone', () => {
 
 /** Lets every turn run out, so the clock stands exactly at the end of the round. */
 function finishRound(room: Room) {
-  while (room.view('a').table!.playing) jest.advanceTimersByTime(TURN_SECONDS * 1000);
+  while (room.view('a').table!.playing) jest.advanceTimersByTime(TURN_MS);
 }
 
 // Rounds are counted because a dealt instant win ends a Tien Len round at once.
@@ -172,7 +222,7 @@ test('the host can deal at once, which cancels the countdown', () => {
 test('the countdown goes on when the host role passes, and the new host need not be ready', () => {
   const room = roomWith('tienlen', 'a', 'b', 'c');
   room.start('a');
-  while (room.view('b').table!.playing) jest.advanceTimersByTime(TURN_SECONDS * 1000);
+  while (room.view('b').table!.playing) jest.advanceTimersByTime(TURN_MS);
   room.setReady('b', false);
   jest.advanceTimersByTime(5000);
   room.leave('a');
