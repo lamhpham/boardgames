@@ -46,7 +46,7 @@ The Host also chooses the maximum number of Players and the Response Time when c
 
 ### Tien Len
 
-22. As a Player, I want 13 sorted cards, so that I can plan my plays.
+22. As a Player, I want 13 cards in the order they were dealt and a Sort button, so that I arrange my Hand myself and can plan my plays.
 23. As a Player, I want the holder of the lowest card to open the first Round with it, and the previous winner to open later ones, so that the order follows the usual rules.
 24. As a Player, I want to play singles, pairs, triples, fours, straights and runs of pairs, so that the full game is available.
 25. As a Player, I want to pass and stay out until the next trick, so that play follows the usual rules.

@@ -486,4 +486,10 @@ dialog > p + ul { margin-top: 0.7rem; }
   .staked .own .plate .chips { left: auto; right: 0; bottom: calc(100% + 0.4rem); --chip-w: 0.6rem; }
   .staked .fan { --card-w: 3.9rem; }
 }
+/* There, Tien Len keeps all its buttons on one line, so that the Hand needs no scrolling. Narrower phones have no room for that. */
+@media (min-width: 22.5rem) and (max-width: 44rem) and (max-height: 38rem) {
+  .room:has(.fan button) .dock { flex-wrap: nowrap; padding-inline: 0.5rem; }
+  .room:has(.fan button) :is(.dock, .moves) { gap: 0.35rem; }
+  .room:has(.fan button) .dock button { padding-inline: 0.35rem; }
+}
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }

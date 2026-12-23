@@ -55,6 +55,17 @@ test('an instant win ends the round at the deal', () => {
   expect(view().results!.map((r) => [r.id, r.delta])).toEqual([['b', 1], ['a', -1]]);
 });
 
+test('an unsorted Hand that wins at once still does', () => {
+  const { view } = started(PLAIN, '7♠ 3♦ J♠ 5♣ 4♠ 6♦ 3♠ 9♠ 6♣ 4♣ 7♣ 3♥ 5♠');
+  expect(view().results!.map((r) => [r.id, r.note])).toEqual([['b', 'Instant win'], ['a', '']]);
+});
+
+test('the results show the cards that are left from low to high', () => {
+  const { table, view } = started(MIXED_PLAIN, MIXED_LOW);
+  table.leave('b');
+  expect(view().results!.map((r) => r.cards)).toEqual([c(PLAIN), c(LOW)]);
+});
+
 test('held penalty counts 2s, quads and pair runs once', () => {
   expect(heldPenalty(c('2♠ 2♥ 5♠'))).toBe(3);
   expect(heldPenalty(c('5♠ 5♣ 5♦ 5♥'))).toBe(4);
@@ -74,6 +85,28 @@ test('lowest card opens and must be played', () => {
   expect(() => play('a', '3♠')).toThrow('not in your hand');
   play('a', '3♣');
   expect(() => play('b', '9♠ 9♣')).toThrow('does not beat');
+});
+
+const MIXED_LOW = '9♠ 2♠ 5♣ J♦ 3♠ 7♦ K♠ 4♣ 10♠ 6♦ A♠ 9♣ J♣';
+const MIXED_PLAIN = '8♦ 2♥ Q♣ 3♣ 9♥ K♣ 4♦ 6♠ A♣ 5♦ 10♣ 8♣ Q♦';
+
+test('a Hand has the order in which it was dealt, and keeps it when cards are played', () => {
+  const { table, play } = started(MIXED_PLAIN, MIXED_LOW);
+  expect(table.view('a').hand).toEqual(c(MIXED_PLAIN));
+  expect(table.view('b').hand).toEqual(c(MIXED_LOW));
+  play('b', '3♠');
+  play('a', '4♦');
+  expect(table.view('a').hand).toEqual(c('8♦ 2♥ Q♣ 3♣ 9♥ K♣ 6♠ A♣ 5♦ 10♣ 8♣ Q♦'));
+  expect(table.view('b').hand).toEqual(c('9♠ 2♠ 5♣ J♦ 7♦ K♠ 4♣ 10♠ 6♦ A♠ 9♣ J♣'));
+});
+
+test('the lowest card opens and must be played, wherever it is in the Hand', () => {
+  const { table, play, view } = started(MIXED_PLAIN, MIXED_LOW);
+  expect(view().turn).toBe('b');
+  expect(table.view('b').mustPlay).toBe(0);
+  expect(() => play('b', '9♠')).toThrow('lowest card');
+  play('b', '3♠');
+  expect(view().turn).toBe('a');
 });
 
 test('bad input is rejected without changing the round', () => {
@@ -102,6 +135,15 @@ test('the clock passes, or leads the lowest card', () => {
   expect(view().trick!.cards).toEqual(c('3♠'));
   table.timeout();
   expect(view()).toMatchObject({ turn: 'a', trick: null });
+});
+
+test('the clock leads the lowest card, wherever it is in the Hand', () => {
+  const { table, view } = started(MIXED_LOW, MIXED_PLAIN);
+  table.timeout();
+  expect(view().trick!.cards).toEqual(c('3♠'));
+  table.timeout();
+  table.timeout();
+  expect(view().trick).toEqual({ cards: c('4♣'), by: 'a' });
 });
 
 /** a chops b's red 2, then wins the round some tricks later. */
