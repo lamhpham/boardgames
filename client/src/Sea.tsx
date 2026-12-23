@@ -5,13 +5,15 @@ import { squareName } from './squares';
 
 const percent = (squares: number) => (squares / SEA_SIZE) * 100 + '%';
 
+export const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+
 /** Where a ship lies on its sea, and its picture. */
-export const shipStyle = (ship: Ship, burnt = false): CSSProperties => ({
+export const shipStyle = (ship: Ship): CSSProperties => ({
   left: percent(ship.square % SEA_SIZE),
   top: percent(Math.floor(ship.square / SEA_SIZE)),
   width: percent(ship.upright ? 1 : ship.length),
   height: percent(ship.upright ? ship.length : 1),
-  backgroundImage: `url(${shipPicture(ship, burnt)})`,
+  backgroundImage: `url(${shipPicture(ship)})`,
 });
 
 /** One grid of water. Whatever lies on it comes as children. Each seed gives other water. */
@@ -19,8 +21,18 @@ export function Sea({ label, seed, children }: { label: string; seed: number; ch
   const water = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const c = water.current!.getContext('2d')!;
-    paintWater(c, seed);
-    paintWaves(c, 0, seed);
+    const still = document.createElement('canvas');
+    still.width = still.height = SEA_PIXELS;
+    paintWater(still.getContext('2d')!, seed);
+    let step = 0;
+    const paint = () => {
+      c.drawImage(still, 0, 0);
+      paintWaves(c, step++, seed);
+    };
+    paint();
+    // Only a few times a second, like old pixel games.
+    const timer = setInterval(() => { if (!reducedMotion()) paint(); }, 190);
+    return () => clearInterval(timer);
   }, [seed]);
   return (
     <div className="sea" role="group" aria-label={label + ', 10 by 10'}>
@@ -31,11 +43,16 @@ export function Sea({ label, seed, children }: { label: string; seed: number; ch
   );
 }
 
-/** Ships that stay where they are. The Shots at them decide which ones are wrecks. */
-export function Ships({ fleet, shots = [] }: { fleet: Ship[]; shots?: Shot[] }) {
+/** Ships that stay where they are. The Shots at them decide which ones are wrecks, and a fresh Shot shows it a little later. */
+export function Ships({ fleet, shots = [], fresh = [] }: { fleet: Ship[]; shots?: Shot[]; fresh?: Shot[] }) {
   return fleet.map((ship) => {
     const squares = shipSquares(ship);
     const sunk = isSunk(ship, shots);
-    return <span key={ship.id} className="ship" role="img" aria-label={`${ship.id}, ${squareName(squares[0], SEA_SIZE)} to ${squareName(squares.at(-1)!, SEA_SIZE)}${sunk ? ', sunk' : ''}`} style={shipStyle(ship, sunk)} />;
+    const sinking = sunk && shots.some((shot) => fresh.includes(shot) && squares.includes(shot.square));
+    return (
+      <span key={ship.id} className={'ship' + (sinking ? ' sinking' : '')} role="img" aria-label={`${ship.id}, ${squareName(squares[0], SEA_SIZE)} to ${squareName(squares.at(-1)!, SEA_SIZE)}${sunk ? ', sunk' : ''}`} style={shipStyle(ship)}>
+        {sunk && <i className="burnt" style={{ backgroundImage: `url(${shipPicture(ship, true)})` }} />}
+      </span>
+    );
   });
 }

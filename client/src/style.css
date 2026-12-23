@@ -52,6 +52,7 @@
   --scorch: rgb(240 90 40 / 0.22);
   --buoy: #f3f8fc;
   --under-fire: #e2574c;
+  --smoke: #66707e;
   --display: 'Chakra Petch', 'Be Vietnam Pro', sans-serif;
   --card-w: 3.6rem;
   --chip-w: 1.3rem;
@@ -297,12 +298,15 @@ button:disabled, select[aria-disabled='true'] { opacity: 0.45; cursor: not-allow
 .sea { position: relative; aspect-ratio: 1; box-shadow: 0 0 0 2px var(--sea-edge); }
 .sea > * { position: absolute; }
 .sea > :is(canvas, .sea-lines) { inset: 0; width: 100%; height: 100%; }
-.sea canvas, .ship { image-rendering: pixelated; }
+.sea canvas, .ship, .sea-squares i { image-rendering: pixelated; }
 .sea-lines { background: linear-gradient(var(--sea-line) 1px, transparent 1px) 0 0 / 10% 10%, linear-gradient(90deg, var(--sea-line) 1px, transparent 1px) 0 0 / 10% 10%; }
 .ship { min-height: 0; padding: 0; border-radius: 0; background: none 0 0 / 100% 100%; box-shadow: none; filter: drop-shadow(0 2px 0 var(--wake)); }
 button.ship { cursor: grab; touch-action: none; }
 .ship.lifted { z-index: 1; cursor: grabbing; scale: 1.06; }
 .ship.touching::after { content: ''; position: absolute; inset: 8%; background: var(--clash); }
+.burnt { position: absolute; inset: 0; background-size: 100% 100%; }
+/* The other fleet's ship was hidden, so all of it appears when the shell has landed. */
+.sinking .burnt, .enemy-sea .sinking { animation: appear 0.2s 0.55s backwards; }
 .my-turn .sea { box-shadow: 0 0 0 3px var(--accent); }
 .under-fire .sea { box-shadow: 0 0 0 3px var(--under-fire); }
 .sea-squares { inset: 0; display: grid; grid-template: repeat(10, minmax(0, 1fr)) / repeat(10, minmax(0, 1fr)); touch-action: manipulation; }
@@ -311,13 +315,34 @@ button.ship { cursor: grab; touch-action: none; }
 .sea-squares.shootable .unshot { cursor: crosshair; }
 @media (hover: hover) { .sea-squares.shootable .unshot:hover { background: color-mix(in srgb, var(--accent) 25%, transparent); } }
 .sea-squares .aimed { background: color-mix(in srgb, var(--accent) 30%, transparent); }
-.sea-squares i { position: absolute; }
+/* The effects reach over other squares and must not catch their presses. */
+.sea-squares i { position: absolute; pointer-events: none; }
 .sea-squares .burning { background: var(--scorch); }
-.burning i { inset: -22% 4% 14%; background-size: 100% 100%; image-rendering: pixelated; }
+.fire { inset: -22% 4% 14%; background-size: 400% 100%; animation: frames 0.52s steps(4, jump-none) infinite; transition: inset 0.1s 0.5s; }
 /* Smaller, so that the wreck stays in view. */
-.wrecked i { inset: 14% 24% 24%; }
+.wrecked .fire { inset: 14% 24% 24%; }
+.smoke { left: 38%; top: 10%; width: 26%; height: 26%; background: var(--smoke); opacity: 0; animation: smoke 2s infinite; }
+@keyframes smoke { 0% { translate: 0 0; opacity: 0; } 20% { opacity: 0.7; } 100% { translate: 60% -330%; scale: 1.9; opacity: 0; } }
 /* A miss leaves a small buoy on the water. */
-.missed i { inset: 34%; background: var(--buoy); box-shadow: 0 0 0 clamp(1px, 0.25vmin, 2px) var(--deep), 0 0 0 clamp(2px, 0.6vmin, 5px) color-mix(in srgb, var(--sea-edge) 70%, transparent); }
+.buoy { inset: 34%; background: var(--buoy); box-shadow: 0 0 0 clamp(1px, 0.25vmin, 2px) var(--deep), 0 0 0 clamp(2px, 0.6vmin, 5px) color-mix(in srgb, var(--sea-edge) 70%, transparent); }
+/* A fresh shot: a shell falls for 0.4s, then come the splash or the blast, then what stays. */
+.struck { z-index: 1; }
+.struck.burning { animation: ignite 0.1s 0.45s backwards; }
+.struck .fire { animation: frames 0.52s steps(4, jump-none) infinite, appear 0.1s 0.45s backwards; }
+.struck .buoy { animation: appear 0.1s 0.8s backwards; }
+.cannonball { inset: 32%; border-radius: 50%; background: var(--deep); opacity: 0; animation: fall 0.4s ease-in; }
+.blast, .splash { opacity: 0; animation: frames 0.6s 0.38s steps(7, jump-none), show 0.6s 0.38s; }
+.blast { inset: -90%; background-size: 700% 100%; }
+.splash { inset: -70%; background-size: 600% 100%; animation-timing-function: steps(6, jump-none), ease; }
+@keyframes ignite { from { background-color: transparent; } }
+@keyframes fall { from { translate: -120% -420%; scale: 2.4; opacity: 1; } to { scale: 0.7; opacity: 1; } }
+@keyframes frames { from { background-position: 0 0; } to { background-position: 100% 0; } }
+@keyframes show { from, to { opacity: 1; } }
+@keyframes appear { from { opacity: 0; } }
+.sinkings { position: absolute; z-index: 2; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.5rem; pointer-events: none; }
+.sinkings p { max-width: 90%; padding: 0.6rem 1.4rem; background: var(--accent); color: var(--accent-ink); font: 700 clamp(1.3rem, 4vw, 2.2rem)/1.15 var(--display); text-align: center; opacity: 0; animation: news 1.5s 0.6s ease-out; }
+.sinkings .loss { background: var(--under-fire); color: var(--go-ink); }
+@keyframes news { 0% { scale: 0.6; opacity: 0; } 12% { scale: 1.06; opacity: 1; } 20%, 80% { scale: 1; opacity: 1; } 100% { opacity: 0; } }
 .sea-squares svg { display: block; width: 100%; fill: none; stroke: var(--accent); stroke-width: 1.6; }
 .sea-squares .cross { stroke: var(--buoy); stroke-width: 1; }
 

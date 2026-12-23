@@ -4,8 +4,8 @@ import { Avatar } from './Avatar';
 import { Cards } from './Card';
 import { Chips } from './Chips';
 
-/** Times left count from receivedAt, on this device's clock. */
-export type LiveRoom = RoomView & { deadline: number | null; receivedAt: number };
+/** Times left count from receivedAt, on this device's clock. Every new connection has another name. */
+export type LiveRoom = RoomView & { deadline: number | null; receivedAt: number; connection: string | undefined };
 
 export interface SeatInfo {
   id: string;

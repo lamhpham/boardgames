@@ -111,15 +111,55 @@ function char(c: Ctx) {
   c.putImageData(image, 0, 0);
 }
 
-export const firePicture = () => picture('fire', SQUARE, SQUARE, (c) => {
-  for (const [color, half, height] of [['#c9331f', 6, 15], ['#f07a22', 4, 11], ['#ffd34d', 2, 7]] as const) {
+/** A disc with a ragged edge. */
+function disc(c: Ctx, color: string, cx: number, cy: number, r: number, seed: number) {
+  for (let y = -r - 1; y <= r + 1; y++) for (let x = -r - 1; x <= r + 1; x++) {
+    if (Math.hypot(x, y) < r - 0.4 + (noise(seed + x * 13 + y * 57) - 0.5) * 1.8) box(c, color, cx + x, cy + y);
+  }
+}
+
+// The moving pictures hold their frames side by side. style.css shows one after the other, so it knows how many there are.
+
+/** 4 frames, over and over. */
+export const firePicture = () => picture('fire', 4 * SQUARE, SQUARE, (c) => {
+  for (let f = 0; f < 4; f++) for (const [color, half, height] of [['#c9331f', 6, 15], ['#f07a22', 4, 11], ['#ffd34d', 2, 7]] as const) {
     for (let y = 0; y < height; y++) {
       const t = y / height;
-      const width = Math.round(half * (t < 0.25 ? 0.75 + t : 1.15 - t) + (noise(y * 7 + half) - 0.5) * 1.6);
-      const lean = Math.round(Math.sin(y * 0.6) * t * 1.8);
-      if (width > 0) box(c, color, 8 - width + lean, 14 - y, width * 2);
+      const width = Math.round(half * (t < 0.25 ? 0.75 + t : 1.15 - t) + (noise(f * 31 + y * 7 + half) - 0.5) * 1.6);
+      const lean = Math.round(Math.sin(f * 1.6 + y * 0.6) * t * 1.8);
+      if (width > 0) box(c, color, f * SQUARE + 8 - width + lean, 14 - y, width * 2);
     }
   }
+});
+
+/** 7 frames, each two squares wide. */
+export const blastPicture = () => picture('blast', 7 * 32, 32, (c) => {
+  const frames: [color: string, r: number][][] = [
+    [['#ffffff', 4]], [['#ffd34d', 8], ['#ffffff', 5]], [['#f07a22', 11], ['#ffd34d', 8], ['#fff6cf', 4]], [['#c9331f', 13], ['#f07a22', 10], ['#ffd34d', 5]],
+    [['#5a4a4a', 14], ['#c9331f', 9], ['#f07a22', 5]], [['#4a4a55', 13], ['#6b6b78', 7]], [['#4a4a55', 8]],
+  ];
+  frames.forEach((discs, f) => {
+    const x = f * 32 + 16;
+    discs.forEach(([color, r], i) => disc(c, color, x, 16 - (f > 4 ? f - 3 : 0), r, f * 101 + i * 17));
+    if (f > 1 && f < 6) for (let i = 0; i < 9; i++) {
+      const a = i * 0.7 + f;
+      box(c, '#ffd34d', Math.round(x + Math.cos(a) * (6 + f * 2)), Math.round(16 + Math.sin(a) * (6 + f * 2)), 2, 2);
+    }
+  });
+});
+
+/** 6 frames, each two squares wide: a ring, a column of water and drops. */
+export const splashPicture = () => picture('splash', 6 * 32, 32, (c) => {
+  [6, 14, 17, 12, 5, 0].forEach((height, f) => {
+    const x = f * 32 + 16;
+    const r = 3 + f * 2.2;
+    for (let a = 0; a < 40; a++) if (noise(a + f * 50) > f * 0.13) box(c, '#a9dcf7', Math.round(x + Math.cos(a / 6.4) * r), Math.round(20 + Math.sin(a / 6.4) * r * 0.55));
+    for (let y = 0; y < height; y++) {
+      const w = Math.max(1, Math.round(4 - (y / height) * 3));
+      box(c, y > height * 0.6 ? '#ffffff' : '#cfeefd', x - w, 20 - y, w * 2);
+    }
+    if (f > 0 && f < 5) for (let i = 0; i < 8; i++) box(c, '#ffffff', Math.round(x + (i - 3.5) * (1 + f * 0.8)), Math.round(12 - Math.sin(i) * 4 - f + f * f));
+  });
 });
 
 /** The still water of a whole sea. */
