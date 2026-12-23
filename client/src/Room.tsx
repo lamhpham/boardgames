@@ -8,6 +8,7 @@ import { Poker } from './Poker';
 import { Rules } from './Rules';
 import { isInPlay, useSecondsLeft, type LiveRoom } from './Table';
 import { TienLen } from './TienLen';
+import { useTurnSignal } from './turnSignal';
 
 export interface TableProps<View> {
   table: View;
@@ -19,6 +20,7 @@ export interface TableProps<View> {
 export function Room({ room, run, leave }: { room: LiveRoom; run: Run; leave: () => void }) {
   const { table, you } = room;
   const rules = useRef<HTMLDialogElement>(null);
+  const { muted, toggleMuted } = useTurnSignal(table, you);
   const props = {
     you,
     nameOf: (id: string) => room.players.find((p) => p.id === id)?.name ?? 'Player who left',
@@ -29,6 +31,7 @@ export function Room({ room, run, leave }: { room: LiveRoom; run: Run; leave: ()
     <>
       <button onClick={leave}>Leave</button>
       <button onClick={() => rules.current?.showModal()}>Rules</button>
+      <button aria-label="Mute sound" aria-pressed={muted} title={muted ? 'Sound is off' : 'Sound is on'} onClick={toggleMuted}>{muted ? '🔇' : '🔊'}</button>
     </>
   );
 
