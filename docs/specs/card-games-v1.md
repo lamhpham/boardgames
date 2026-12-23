@@ -10,7 +10,7 @@ I want to play card games online with my friends in real time. Existing sites su
 
 ## Solution
 
-A website where a **Player** creates a **Private Room** for Tien Len, Blackjack or Poker and shares its **Room Code** or invite link. Friends join without an account, each with a random name. The server runs the rules, keeps every **Hand** secret, limits each turn to the response time the **Host** chose, and holds a dropped Player's seat for 30 seconds.
+A website where a **Player** creates a **Private Room** for Tien Len, Blackjack or Poker and shares its **Room Code** or invite link. Friends join without an account, each with a random name. The server runs the rules, keeps every **Hand** secret, limits each turn to the Response Time the **Host** chose, and holds a dropped Player's seat for 30 seconds.
 
 ## User Stories
 
@@ -30,7 +30,7 @@ A website where a **Player** creates a **Private Room** for Tien Len, Blackjack 
 12. As a Player, I want to leave a Room, with a warning during play, so that I do not lose my seat by accident.
 13. As a Player, I want the Host role to pass to the next connected Player when the Host leaves or times out, so that the Room can go on.
 
-The Host also chooses the maximum number of Players and the response time when creating a Room, and can change both while nothing is being played. Stories for this are in https://github.com/lamhpham/boardgames/issues/22.
+The Host also chooses the maximum number of Players and the Response Time when creating a Room, and can change both while nothing is being played. Stories for this are in https://github.com/lamhpham/boardgames/issues/22.
 
 ### Turns and connection
 
@@ -54,7 +54,7 @@ The Host also chooses the maximum number of Players and the response time when c
 28. As a Player, I want instant-win Hands recognised at the deal, so that I do not have to claim them.
 29. As a Player, I want penalties for held 2s and bombs, and double loss for playing no cards, so that the risks are real.
 30. As a Player, I want Points to add up across Rounds, so that we can compare over an evening.
-31. As a late arrival, I want to play from the next Round, so that I do not wait long.
+31. As a Late Arrival, I want to play from the next Round, so that I do not wait long.
 
 ### Blackjack
 
@@ -66,7 +66,7 @@ The Host also chooses the maximum number of Players and the response time when c
 37. As a Player, I want the Match to end when one Player has Chips left, with no limit on the number of Rounds, so that we play as long as we like.
 38. As a Player, I want the dealer to win when the last Players run out of Chips in the same Round, and a tie for the most Chips to be a draw when the Host ends the Match, so that the result is clear and honest.
 
-One Player can also play a Match alone, until they run out of Chips and the dealer wins. A late arrival can play from the next Round when the Host accepts them. The Host can end any Blackjack Match early. Stories for this are in https://github.com/lamhpham/boardgames/issues/22.
+One Player can also play a Solo Match, until they run out of Chips and the dealer wins. A Late Arrival can play from the next Round when the Host accepts them. The Host can end any Blackjack Match early. Stories for this are in https://github.com/lamhpham/boardgames/issues/22.
 
 ### Poker
 
@@ -76,7 +76,7 @@ One Player can also play a Match alone, until they run out of Chips and the deal
 42. As a Player, I want blinds from 5/10 that double every 5 Rounds, so that the Match ends.
 43. As a Player, I want cards shown at a showdown but not after everyone else folds, so that bluffs stay secret.
 44. As an **Eliminated** Player, I want to keep watching, so that I can stay with my friends.
-45. As a late arrival, I want to join when the Match ends, so that nobody enters with an unfair stack.
+45. As a Late Arrival, I want to join when the Match ends, so that nobody enters with an unfair stack.
 
 ### Devices and hosting
 
@@ -99,26 +99,28 @@ One Player can also play a Match alone, until they run out of Chips and the deal
     act(id: string, action: unknown): void;
     timeout(): void;                // plays the safe automatic move
     leave(id: string): void;
-    canAdd?(id: string): boolean;   // only Blackjack: may this person join the active match
-    add?(id: string): void;         // seats them for the next round
+    readonly lateArrivals?: {       // only in Blackjack
+      canAdd(id: string): boolean;  // may this person join the active match
+      add(id: string): void;        // seats them for the next round
+    };
     endMatch?(): void;              // ends the match early, only in Blackjack
     view(viewer: string): View;     // only what this viewer may see
   }
   ```
 
 - **The server decides everything.** Clients send intentions, and each Player receives only their own view. The server shuffles with a cryptographic random source.
-- **Client messages:** create, join, leave, ready, settings, start, end match, answer and act. Create carries the Game and the Room settings, settings carries both new values and the Players the Host agreed to remove, and answer carries a late arrival's id and whether the Host accepts. Each is answered with an error message or nothing. The server sends an identity on connection and a full Room view after every change.
+- **Client messages:** create, join, leave, ready, settings, start, end match, answer and act. Create carries the Game and the Room settings, settings carries both new values and the Players the Host agreed to remove, and answer carries a Late Arrival's id and whether the Host accepts. Each is answered with an error message or nothing. The server sends an identity on connection and a full Room view after every change.
 - **Identity:** the browser keeps a secret token, which it makes itself or, where it cannot, gets from the server. The public id and random name are derived from it, so the server stores no accounts.
-- **Room settings:** maximum Players, from the Game's minimum (1 for Blackjack, 2 for the others) to its limit, and response time, which is 10, 20 or 30 seconds or no limit. The defaults are the Game's limit and 20 seconds. The Host chooses them when creating the Room and can change them while no Match is active and no Round is being played. In Tien Len that includes the wait between Rounds, and the wait carries on. A change keeps everyone's readiness, and a maximum below the number of seated Players removes the newest arrivals, never the Host, until the Room fits. The Host confirms their names first, and the server refuses the change if other Players would go. Removal has the same effect as leaving, and a removed Player is told why, at the next connection within an hour if they were offline. The server checks the values and that the sender is the Host, and the Room view shows them to everyone.
-- **Clock:** the response time covers each turn and each Blackjack bet. With no limit no turn clock runs, and a connected Player is waited for however long it takes. A lost seat is still freed after 30 seconds, and the next Round is still dealt after 15 seconds. Automatic moves are: pass, or the lowest card when leading (Tien Len); the minimum bet, then stand (Blackjack); check, or else fold (Poker).
+- **Room settings:** maximum Players, from the Game's minimum (1 for Blackjack, 2 for the others) to its limit, and Response Time, which is 10, 20 or 30 seconds or no limit. The defaults are the Game's limit and 20 seconds. The Host chooses them when creating the Room and can change them while no Match is active and no Round is being played. In Tien Len that includes the wait between Rounds, and the wait carries on. A change keeps everyone's readiness, and a maximum below the number of seated Players removes the newest arrivals, never the Host, until the Room fits. The Host confirms their names first, and the server refuses the change if other Players would go. Removal has the same effect as leaving, and a removed Player is told why, at the next connection within an hour if they were offline. The server checks the values and that the sender is the Host, and the Room view shows them to everyone.
+- **Clock:** the Response Time covers each turn and each Blackjack bet. With no limit no turn clock runs, and a connected Player is waited for however long it takes. A lost seat is still freed after 30 seconds, and the next Round is still dealt after 15 seconds. Automatic moves are: pass, or the lowest card when leading (Tien Len); the minimum bet, then stand (Blackjack); check, or else fold (Poker).
 - **Leaving:** pressing Leave acts at once and disconnection acts after 30 seconds. The Player places last in Tien Len and is Eliminated in Blackjack and Poker. Chips already in a Poker pot stay there.
 - **Rooms:** one Game per Room, with at most 4 seats for Tien Len and 6 for the others, or fewer if the Host chose so. A Room closes when it has no Players.
 - **Starting Rounds:** the Host starts the first Round in a Room and the first of each Match. Later Rounds are dealt 15 seconds after the last one ends, or sooner by the Host. Readiness is needed only when no Match is in progress; a Tien Len Round that is due waits for it.
 - **Tien Len instant win:** each other Player pays the winner the last-place amount. The source rules do not cover this.
 - **Tien Len late chop:** before a trick that four pairs in a row could beat closes, each passed Player with at least 8 cards who has not passed on that exact top play gets one turn to chop or pass, unless the play leaves one Player in the Round, which ends it at once. It depends only on public facts, so the pause does not reveal a bomb.
-- **Blackjack ending:** a Match is solo while only one Player has ever played in it, and goes on until that Player runs out of Chips, which the dealer wins, or leaves, which has no winner. Any other Match ends when one Player has Chips left, and that Player wins. If nobody has Chips left, the dealer wins. A Player also wins when everyone else leaves, and their undecided bet is returned. If their Hand is already over 21 the bet is lost, and if those were their last Chips, the dealer wins.
-- **Ending a Blackjack Match early:** only the Host can, at any time, also when Eliminated. Every undecided bet of an unfinished Round is returned, including doubled ones. A Hand already over 21 has lost, so its bet is not returned. Then the Player with the most Chips wins, and a tie is a draw. A solo Match shows the final Chips and has no winner. The result says that the Host ended the Match. Tien Len Rounds and Poker Matches always play to their end, also with no response limit, and the server refuses the request there.
-- **Blackjack late arrivals:** joining during a Match opens a request, unless that person already played in the Match. The Host has 10 seconds to accept or refuse, kept by the server for each request, and no answer is a refusal. An accepted Player gets 1,000 Chips at the next deal without having to be ready. Others watch until the Match ends, or leave and join again to ask once more. A request passes to a new Host, and ends when the late arrival leaves or the Match ends. In Poker a late arrival waits for the Match to end.
+- **Blackjack ending:** a Match is a Solo Match while only one Player has ever played in it, and goes on until that Player runs out of Chips, which the dealer wins, or leaves, which has no winner. Any other Match ends when one Player has Chips left, and that Player wins. If nobody has Chips left, the dealer wins. A Player also wins when everyone else leaves, and their undecided bet is returned. If their Hand is already over 21 the bet is lost, and if those were their last Chips, the dealer wins.
+- **Ending a Blackjack Match early:** only the Host can, at any time, also when Eliminated. Every undecided bet of an unfinished Round is returned, including doubled ones. A Hand already over 21 has lost, so its bet is not returned. Then the Player with the most Chips wins, and a tie is a draw. A Solo Match shows the final Chips and has no winner. The result says that the Host ended the Match. Tien Len Rounds and Poker Matches always play to their end, also when the Response Time has no limit, and the server refuses the request there.
+- **Blackjack Late Arrivals:** joining during a Match opens a request, unless that person already played in the Match. The Host has 10 seconds to accept or refuse, kept by the server for each request, and no answer is a refusal. An accepted Player gets 1,000 Chips at the next deal without having to be ready. Others watch until the Match ends, or leave and join again to ask once more. A request passes to a new Host. If the Late Arrival is the only connected person when the Host leaves, they become Host and may answer their own request, which is accepted behaviour. A request ends when the Late Arrival leaves or the Match ends. In Poker a Late Arrival waits for the Match to end.
 - **Blackjack doubling:** the 100-Chip limit applies to the opening bet, so doubling may reach 200.
 - **State is in memory.** There is no database, a restart ends live games, and the app must run as one instance.
 - **Stack:** TypeScript, Node, Socket.IO, React, Vite and Jest. TypeScript stays on 6.0 until the lint tools support 7.
@@ -129,7 +131,7 @@ One Player can also play a Match alone, until they run out of Chips and the deal
 - A good test drives behaviour through a public interface and checks what a Player would see. It does not inspect private state.
 - **Seam 1, the running server:** real Socket.IO clients against a server on a free port. Covers joining, secrecy of Hands, reconnecting and bad requests.
 - **Seam 2, the table interface:** a known deck, then moves, then the view. Covers the rules, which are too many and too dependent on exact cards to test through the network.
-- Both seams exist in the prototype. Room timing (30-second seats, each response time and no limit) is tested on the Room itself with fake timers, because waiting in real time would be slow.
+- Both seams exist in the prototype. Room timing (30-second seats, each Response Time and no limit) is tested on the Room itself with fake timers, because waiting in real time would be slow.
 - Small rule functions, such as Hand ranking, side pots and set recognition, have table-driven tests.
 - Random play-throughs check that Tien Len Rounds and Poker Matches always end, and that Poker never creates or loses Chips when nobody leaves.
 - The client has no automated tests. It was checked by hand with Playwright.

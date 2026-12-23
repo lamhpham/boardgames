@@ -30,6 +30,10 @@ _Avoid_: User, account, member
 A person in a **Room** who watches without a **Hand**, because they were **Eliminated** or arrived too late to play.
 _Avoid_: Viewer, guest
 
+**Late Arrival**:
+A person who joins a **Room** while a **Round** or a **Match** is being played. In a Blackjack Match, the **Host** decides whether they may play from the next Round.
+_Avoid_: Latecomer, newcomer
+
 **Host**:
 The **Player** who controls a **Room** and starts its **Rounds**.
 _Avoid_: Owner, admin, dealer
@@ -45,8 +49,12 @@ One play-through of a **Game**, from the deal to the result.
 _Avoid_: Game, match, hand
 
 **Match**:
-A series of Blackjack or Poker **Rounds** in which every **Player** starts with the same number of **Chips**. It goes on until one Player has Chips left; a Blackjack Match also ends when the dealer has won everyone's Chips or the **Host** ends it. Tien Len has no Match.
+A series of Blackjack or Poker **Rounds** in which every **Player** starts with the same number of **Chips**. Unless it is a **Solo Match**, it ends when one Player has Chips left. A Blackjack Match also ends when the dealer has won everyone's Chips or the **Host** ends it. Tien Len has no Match.
 _Avoid_: Game, tournament, session
+
+**Solo Match**:
+A Blackjack **Match** in which only one **Player** has ever played. It stops being one for good when a second Player plays in it.
+_Avoid_: Single-player game, match alone
 
 **Chips**:
 Play tokens that a **Player** bets during a **Match**. They have no money value.
@@ -59,6 +67,10 @@ _Avoid_: Chips
 **Eliminated**:
 Out of the current **Match**, by running out of **Chips** or losing the seat.
 _Avoid_: Dead, bust
+
+**Response Time**:
+How long a **Player** has for each turn and each Blackjack bet, chosen by the **Host**. It can be without limit.
+_Avoid_: Turn time, time limit
 
 **Hand**:
 The cards a **Player** holds during a **Round**.
