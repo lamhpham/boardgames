@@ -1,4 +1,4 @@
-import { BattleshipTable, isSunk, PLACING_SECONDS, SEA_SIZE, shipSquares, touchingShips, type BattleshipView, type Ship, type Shot } from './battleship';
+import { BattleshipTable, columnOf, isSunk, PLACING_SECONDS, rowOf, SEA_SIZE, shipSquares, touchingShips, type BattleshipView, type Ship, type Shot } from './battleship';
 import { BlackjackTable, type BlackjackResult, type BlackjackView } from './blackjack';
 import { PokerTable, type PokerView } from './poker';
 import type { DuelResult } from './duel';
@@ -8,7 +8,7 @@ import { isFourPairChop, TienLenTable, type TienLenView } from './tienLen';
 
 export * from './cards';
 export * from './table';
-export { BOARD_SIZE, isFourPairChop, isSunk, PLACING_SECONDS, SEA_SIZE, shipSquares, touchingShips };
+export { BOARD_SIZE, columnOf, isFourPairChop, isSunk, PLACING_SECONDS, rowOf, SEA_SIZE, shipSquares, touchingShips };
 export type { BattleshipView, BlackjackResult, BlackjackView, DuelResult, Mark, PokerView, Ship, Shot, TicTacToeView, TienLenView };
 
 export type CardTableView = TienLenView | BlackjackView | PokerView;

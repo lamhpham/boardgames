@@ -1,4 +1,4 @@
-/* Midnight felt: navy around a green table, with gold accents. Every colour is named here. */
+/* Midnight felt: navy around a green table, with gold accents. Every colour is named here, except those of the pixel art in pixels.ts. */
 :root {
   --shell: #11131f;
   --shell-2: #1b1e2e;
@@ -356,8 +356,8 @@ dialog { padding: 1.25rem; border: 0; border-radius: 8px; background: var(--shel
 .settings { display: grid; grid-template-columns: 1fr 1fr; gap: 0.7rem; padding: 0 1rem 0.9rem; }
 .settings select { display: block; width: 100%; min-width: 0; margin-top: 0.2rem; }
 /* On one line, so that the panel still fits over the sea on a phone. */
-.settings label:nth-child(3) { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; }
-.settings label:nth-child(3) select { width: calc(50% - 0.35rem); margin: 0; }
+.settings .one-line { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; }
+.settings .one-line select { width: calc(50% - 0.35rem); margin: 0; }
 .room-panel li { border-top: 1px solid var(--line); font-weight: 600; }
 .room-panel .who { flex: 1; min-width: 0; line-height: 1.2; }
 .end { display: flex; align-items: center; gap: 0.7rem; white-space: nowrap; }

@@ -6,14 +6,12 @@ import { MovableShips } from './MovableShips';
 import type { DuelProps } from './Room';
 import { reducedMotion, Sea, Ships } from './Sea';
 import { SeaSquares } from './SeaSquares';
+import { useFreshShots } from './shotEffects';
 import { squareName } from './squares';
 import { TimeLeft } from './Table';
 
 const OWN_WATER = 47;
 const ENEMY_WATER = 11;
-
-/** As long as the slowest effect of a Shot in style.css: the banner. */
-const SHOW_MS = 2100;
 
 const REASONS = { sunk: 'The whole fleet is sunk.' };
 
@@ -37,17 +35,7 @@ export function Battleship({ room, table, nameOf, act, bar, panel, nextRound }: 
   const enemyShots = shots.filter((shot) => shot.by !== you);
   const myTurn = table?.turn === you;
 
-  const round = table?.round ?? 0;
-  /** How many Shots of this Round need no more effects. Those in the first view of a connection were fired before it. */
-  const [shown, setShown] = useState({ connection: room.connection, round, shots: shots.length });
-  if (shown.connection !== room.connection) setShown({ connection: room.connection, round, shots: shots.length });
-  else if (shown.round !== round) setShown({ ...shown, round, shots: 0 });
-  const fresh = shots.slice(shown.shots);
-  useEffect(() => {
-    if (shots.length <= shown.shots) return;
-    const timer = setTimeout(() => setShown((s) => ({ ...s, shots: shots.length })), reducedMotion() ? 0 : SHOW_MS);
-    return () => clearTimeout(timer);
-  }, [round, shots.length, shown.shots]);
+  const fresh = useFreshShots(room.connection, table?.round ?? 0, shots);
 
   /** The ship that this Shot sank. */
   const sunkBy = (shot: Shot) => {

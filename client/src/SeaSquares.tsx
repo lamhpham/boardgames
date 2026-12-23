@@ -1,7 +1,6 @@
-import { useRef, useState } from 'react';
 import { isSunk, SEA_SIZE, shipSquares, type Ship, type Shot } from '@cards/engine';
 import { blastPicture, firePicture, splashPicture } from './pixels';
-import { squareBeside, squareName } from './squares';
+import { squareName, useArrowKeys } from './squares';
 
 interface Props {
   /** The ships the viewer may see here. */
@@ -21,22 +20,15 @@ interface Props {
 
 /** A button for every square of a Sea, with the Shots on them. They lie on top of its ships. */
 export function SeaSquares({ fleet, shots, fresh, known, aim = null, onPress, inert }: Props) {
-  const [cursor, setCursor] = useState(0);
-  const squares = useRef<HTMLDivElement>(null);
+  const { onKeyDown, squareProps } = useArrowKeys(SEA_SIZE, 0);
 
   return (
     <div
-      ref={squares}
       className={'sea-squares' + (onPress ? ' shootable' : '')}
       role="group"
       aria-label="Squares. The arrow keys move between them."
       inert={inert}
-      onKeyDown={(e) => {
-        const next = squareBeside(cursor, e.key, SEA_SIZE);
-        if (next === null) return;
-        e.preventDefault();
-        (squares.current!.children[next] as HTMLElement).focus();
-      }}
+      onKeyDown={onKeyDown}
     >
       {Array.from({ length: SEA_SIZE * SEA_SIZE }, (_, square) => {
         const shot = shots.find((s) => s.square === square);
@@ -52,8 +44,7 @@ export function SeaSquares({ fleet, shots, fresh, known, aim = null, onPress, in
             key={square}
             className={[shot ? (shot.hit ? 'burning' : 'missed') : 'unshot', sunk && 'wrecked', struck && 'struck', square === aim && 'aimed'].filter(Boolean).join(' ')}
             aria-label={[squareName(square, SEA_SIZE), ship?.id, about].filter(Boolean).join(', ')}
-            tabIndex={square === cursor ? 0 : -1}
-            onFocus={() => setCursor(square)}
+            {...squareProps(square)}
             onClick={() => onPress?.(square)}
           >
             {shot && (shot.hit ? <i className="fire" style={{ backgroundImage: `url(${firePicture()})` }} /> : <i className="buoy" />)}

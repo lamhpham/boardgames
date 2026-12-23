@@ -34,18 +34,18 @@ export type Chance = (limit: number) => number;
 
 /** What a room needs from a game. A table lives as long as its room and does no I/O. */
 export interface Table<View = unknown> {
-  /** True from the deal until the result. */
+  /** True from the start of a round until its result. */
   readonly playing: boolean;
   /** True while a match is unfinished, including between its rounds. */
   readonly matchActive: boolean;
   /** Changes whenever the turn clock must restart. */
   readonly step: number;
-  /** The table's own limit for the current step: null for none. Without it, the Response Time applies. */
-  readonly stepSeconds?: number | null;
+  /** The table's own limit for the current step. Without it, the Response Time applies. */
+  readonly stepSeconds?: number;
   /** Starts the next round, with the settings of that moment. The ids are ignored while a match is active. */
   start(ids: string[], deck: Card[], settings: Settings): void;
   act(id: string, action: unknown): void;
-  /** Plays the safe automatic move for whoever ran out of time. */
+  /** The time for this step is over. The rules of the game decide what happens, such as an automatic move or a lost round. */
   timeout(): void;
   leave(id: string): void;
   /** Only games that let late arrivals into an active match have it. */

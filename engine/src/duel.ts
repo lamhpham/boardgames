@@ -1,7 +1,7 @@
 import { field, RuleError } from './table';
 
 /** How a Round for two ended. The winner is null after a draw. */
-export interface DuelResult<Reason extends string = string> {
+export interface DuelResult<Reason extends string> {
   winner: string | null;
   reason: Reason | 'time' | 'gaveUp' | 'left';
 }

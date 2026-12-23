@@ -1,9 +1,9 @@
-import { useRef, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { BOARD_SIZE, type TicTacToeView } from '@cards/engine';
 import { DuelResult } from './DuelResult';
 import { Mark } from './Mark';
 import type { DuelProps } from './Room';
-import { isTouch, squareBeside, squareName } from './squares';
+import { isTouch, squareName, useArrowKeys } from './squares';
 import { TimeLeft } from './Table';
 
 const SQUARES = BOARD_SIZE * BOARD_SIZE;
@@ -16,8 +16,7 @@ const REASONS = { line: 'Five or more in a row.', full: 'The board is full.' };
 export function TicTacToe({ room, table, nameOf, act, bar, panel, nextRound }: DuelProps<TicTacToeView>) {
   const { you } = room;
   const [aimed, setAimed] = useState({ round: 0, square: -1 });
-  const [cursor, setCursor] = useState(CENTRE);
-  const squares = useRef<HTMLDivElement>(null);
+  const { onKeyDown, squareProps } = useArrowKeys(BOARD_SIZE, CENTRE);
   const board = table?.board ?? EMPTY_BOARD;
   const myTurn = table?.turn === you;
   const markOf = (id: string) => table?.seats.find((s) => s.id === id)?.mark;
@@ -59,25 +58,18 @@ export function TicTacToe({ room, table, nameOf, act, bar, panel, nextRound }: D
         <div className="fit">
           <div className="ruled" />
           <div
-            ref={squares}
             className={'squares' + (myTurn ? ' live' : '') + (table?.line.length ? ' decided' : '')}
             role="group"
             aria-label="Board, 15 by 15. The arrow keys move between squares."
             inert={panel !== null}
-            onKeyDown={(e) => {
-              const next = squareBeside(cursor, e.key, BOARD_SIZE);
-              if (next === null) return;
-              e.preventDefault();
-              (squares.current!.children[next] as HTMLElement).focus();
-            }}
+            onKeyDown={onKeyDown}
           >
             {board.map((mark, square) => (
               <button
                 key={square}
                 className={[!mark && 'free', square === table?.last && 'newest', table?.line.includes(square) && 'winning', square === aim && 'aimed'].filter(Boolean).join(' ')}
                 aria-label={squareName(square, BOARD_SIZE) + ', ' + (mark ?? (square === aim ? 'chosen' : 'empty'))}
-                tabIndex={square === cursor ? 0 : -1}
-                onFocus={() => setCursor(square)}
+                {...squareProps(square)}
                 onClick={(e) => press(square, isTouch(e))}
               >
                 {mark ? <Mark mark={mark} square={square} /> : myTurn && <Mark mark={myMark!} square={square} />}

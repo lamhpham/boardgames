@@ -2,6 +2,8 @@ import { PLACING_SECONDS, REQUEST_SECONDS, RESPONSE_TEXT, type GameId } from '@c
 
 const MATCH_DEAL = 'The host starts each match. After that, the next round is dealt 15 seconds after the last result. The host can deal sooner.';
 
+const ROUND_STARTS = 'The host starts the first round. The next ones start 15 seconds after the last result, once there are two players and everyone but the host is ready. The host can start sooner.';
+
 const MATCH_CHANGES = 'before the first match and after a match ends';
 
 const settingsRule = (covers: string, changes: string) =>
@@ -54,7 +56,7 @@ const RULES: Record<GameId, string[]> = {
     'With a mouse, click a square to place your mark. On a touch screen, tap a square to see your mark there, then tap it again or press the button below the board.',
     'The host chooses who goes first: the host, the other player, or random, which is drawn again for every round.',
     `The host also chooses the response time: ${RESPONSE_TEXT}. The host can change both before the first round and between rounds. With no limit, a connected player is waited for however long it takes.`,
-    'The host starts the first round. The next ones start 15 seconds after the last result, once there are two players and everyone but the host is ready. The host can start sooner.',
+    ROUND_STARTS,
   ],
   battleship: [
     'Two players each hide five ships on their own sea of 10×10 squares: a carrier (5 squares), a battleship (4), a cruiser (3), a submarine (3) and a destroyer (2).',
@@ -68,7 +70,7 @@ const RULES: Record<GameId, string[]> = {
     'You lose the round if you give up, if you leave, or after 30 seconds without a connection. After the round you see both fleets.',
     'The host chooses who goes first once the ships are placed: the host, the other player, or random, which is drawn again for every round.',
     `The host also chooses whether a hit lets you shoot again, and the response time: ${RESPONSE_TEXT}. The host can change all three before the first round and between rounds. The response time covers every turn after the ships are placed.`,
-    'The host starts the first round. The next ones start 15 seconds after the last result, once there are two players and everyone but the host is ready. The host can start sooner.',
+    ROUND_STARTS,
   ],
 };
 

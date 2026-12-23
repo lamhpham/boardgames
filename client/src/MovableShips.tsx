@@ -1,10 +1,8 @@
 import { useRef, useState, type PointerEvent } from 'react';
-import { SEA_SIZE, touchingShips, type Ship } from '@cards/engine';
+import { columnOf, rowOf, SEA_SIZE, touchingShips, type Ship } from '@cards/engine';
 import { shipStyle } from './Sea';
 import { squareBeside, squareName } from './squares';
 
-const rowOf = (square: number) => Math.floor(square / SEA_SIZE);
-const columnOf = (square: number) => square % SEA_SIZE;
 const clamp = (n: number, max: number) => Math.max(0, Math.min(max, n));
 
 /** The ship as near to this place as the grid allows. */

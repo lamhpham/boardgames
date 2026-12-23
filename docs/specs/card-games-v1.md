@@ -93,13 +93,13 @@ One Player can also play a Solo Match, until they run out of Chips and the deale
 
   ```ts
   interface Table<View> {
-    readonly playing: boolean;      // from the deal until the result
+    readonly playing: boolean;      // from the start of a round until its result
     readonly matchActive: boolean;  // an unfinished match, also between rounds
     readonly step: number;          // changes when the turn clock must restart
-    readonly stepSeconds?: number | null; // its own limit for this step, or null for none
+    readonly stepSeconds?: number;  // its own limit for this step
     start(ids: string[], deck: Card[], settings: Settings): void; // the Room settings of that moment
     act(id: string, action: unknown): void;
-    timeout(): void;                // plays the safe automatic move
+    timeout(): void;                // what the rules say when time runs out
     leave(id: string): void;
     readonly lateArrivals?: {       // only in Blackjack
       canAdd(id: string): boolean;  // may this person join the active match

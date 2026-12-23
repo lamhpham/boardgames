@@ -19,13 +19,13 @@ const ships = (
   </span>
 );
 
-/** size stands in for the number of players on the tile. */
-const INTRO: Record<GameId, { art: ReactNode; text: string; size?: string }> = {
+/** tileText stands in for the number of players on the tile. */
+const INTRO: Record<GameId, { art: ReactNode; text: string; tileText?: string }> = {
   tienlen: { art: hand('3♠ 2♦ 2♥'), text: 'Empty your hand first. Chop the 2s.' },
   blackjack: { art: hand('A♠ K♥'), text: 'Beat the dealer, and outlast your friends.' },
   poker: { art: hand('Q♠ K♠ A♠'), text: 'No-limit Texas Hold’em until one player has all the chips.' },
-  tictactoe: { art: page('X OOXO  X'), text: 'For two players. Get five in a row on a 15×15 board.', size: '15×15, five in a row' },
-  battleship: { art: ships, text: 'For two players. Hide your five ships, then sink the other fleet.', size: '2 players' },
+  tictactoe: { art: page('X OOXO  X'), text: 'For two players. Get five in a row on a 15×15 board.', tileText: '15×15, five in a row' },
+  battleship: { art: ships, text: 'For two players. Hide your five ships, then sink the other fleet.', tileText: '2 players' },
 };
 
 const playersText = ({ minPlayers, seats }: (typeof GAMES)[GameId]) => `${minPlayers} to ${seats} players`;
@@ -79,7 +79,7 @@ export function Landing({ run, removal }: { run: Run; removal: string | null }) 
             >
               <span className="art" aria-hidden>{INTRO[id].art}</span>
               <b>{GAMES[id].name}</b>
-              <small>{INTRO[id].size ?? playersText(GAMES[id])}</small>
+              <small>{INTRO[id].tileText ?? playersText(GAMES[id])}</small>
             </button>
           </li>
         ))}

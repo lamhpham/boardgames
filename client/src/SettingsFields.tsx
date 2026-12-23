@@ -49,7 +49,7 @@ export function SettingsFields({ game, settings, disabled, onChange }: Props) {
         </select>
       </label>
       {settings.shootAgain !== undefined && (
-        <label>
+        <label className="one-line">
           After a hit
           <select aria-disabled={disabled} value={String(settings.shootAgain)} onChange={(e) => onChange({ ...settings, shootAgain: e.target.value === 'true' })}>
             <option value="true">Shoot again</option>

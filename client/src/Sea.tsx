@@ -1,5 +1,5 @@
 import { useEffect, useRef, type CSSProperties, type ReactNode } from 'react';
-import { isSunk, SEA_SIZE, shipSquares, type Ship, type Shot } from '@cards/engine';
+import { columnOf, isSunk, rowOf, SEA_SIZE, shipSquares, type Ship, type Shot } from '@cards/engine';
 import { paintWater, paintWaves, SEA_PIXELS, shipPicture } from './pixels';
 import { squareName } from './squares';
 
@@ -9,8 +9,8 @@ export const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)'
 
 /** Where a ship lies on its sea, and its picture. */
 export const shipStyle = (ship: Ship): CSSProperties => ({
-  left: percent(ship.square % SEA_SIZE),
-  top: percent(Math.floor(ship.square / SEA_SIZE)),
+  left: percent(columnOf(ship.square)),
+  top: percent(rowOf(ship.square)),
   width: percent(ship.upright ? 1 : ship.length),
   height: percent(ship.upright ? ship.length : 1),
   backgroundImage: `url(${shipPicture(ship)})`,

@@ -38,8 +38,8 @@ export interface BattleshipView {
   result: DuelResult<'sunk'> | null;
 }
 
-const rowOf = (square: number) => Math.floor(square / SEA_SIZE);
-const columnOf = (square: number) => square % SEA_SIZE;
+export const rowOf = (square: number) => Math.floor(square / SEA_SIZE);
+export const columnOf = (square: number) => square % SEA_SIZE;
 
 export const shipSquares = ({ length, square, upright }: Ship) => Array.from({ length }, (_, i) => square + i * (upright ? SEA_SIZE : 1));
 
