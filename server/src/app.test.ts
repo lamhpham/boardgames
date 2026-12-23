@@ -171,12 +171,12 @@ test('the host lets a late arrival into a Blackjack match, and nobody else may a
   const { id } = friend.me;
   expect(await friend.send('answer', { id, accept: true })).toBe('Only the host can answer.');
   for (const payload of [undefined, null, 'x', { id: 5, accept: true }]) expect(await host.send('answer', payload)).toBe('This request is no longer open.');
-  expect(host.state.room!.requests).toEqual([{ id, msLeft: expect.any(Number) }]);
-  expect(friend.state.room).toMatchObject({ request: 'open', requests: [] });
+  expect(host.state.room!.openRequests).toEqual([{ id, msLeft: expect.any(Number) }]);
+  expect(friend.state.room).toMatchObject({ myRequest: 'open', openRequests: [] });
   expect(await host.send('answer', { id, accept: true })).toBeNull();
   // Answered after the acceptance was broadcast, so the friend has it too.
   await friend.send('ready', false);
-  expect(friend.state.room!.request).toBe('accepted');
+  expect(friend.state.room!.myRequest).toBe('accepted');
 });
 
 const REMOVED = /^The host lowered the maximum number of players in room [A-Z2-9]{6}, and you were one of the last to arrive/;

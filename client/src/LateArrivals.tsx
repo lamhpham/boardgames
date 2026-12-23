@@ -8,7 +8,7 @@ import { useSecondsLeft, type LiveRoom } from './Table';
 export function LateArrivals({ room, nameOf, run }: { room: LiveRoom; nameOf: (id: string) => string; run: Run }) {
   return (
     <ul className="requests" aria-label="Late arrivals">
-      {room.requests.map(({ id, msLeft }) => (
+      {room.openRequests.map(({ id, msLeft }) => (
         <li key={id}>
           <Avatar name={nameOf(id)} />
           {/* A new host can be the one who is waiting. */}

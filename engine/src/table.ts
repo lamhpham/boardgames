@@ -5,6 +5,9 @@ export class RuleError extends Error {}
 
 /** The response times a Host can choose. null is no limit. */
 export const RESPONSE_SECONDS = [10, 20, 30, null] as const;
+const limits = RESPONSE_SECONDS.filter((seconds) => seconds !== null);
+/** The choices in words, for the rules and the error message. */
+export const RESPONSE_TEXT = `${limits.slice(0, -1).join(', ')} or ${limits.at(-1)} seconds, or no limit`;
 /** The wait between a result and the automatic deal of the next round. */
 export const DEAL_SECONDS = 15;
 /** How long the Host has to answer a late arrival. */
@@ -25,10 +28,13 @@ export interface Table<View = unknown> {
   /** Plays the safe automatic move for whoever ran out of time. */
   timeout(): void;
   leave(id: string): void;
-  /** True when this person may still be added to the active match. Only Blackjack has this and add. */
-  canAdd?(id: string): boolean;
-  /** Adds a player to the active match, between its rounds. */
-  add?(id: string): void;
+  /** Only games that let late arrivals into an active match have it. */
+  readonly lateArrivals?: {
+    /** True when this person may still be added to the active match. */
+    canAdd(id: string): boolean;
+    /** Adds a player to the active match, between its rounds. */
+    add(id: string): void;
+  };
   /** Ends the match early. Only games whose match may be ended early have it. */
   endMatch?(): void;
   view(viewer: string): View;

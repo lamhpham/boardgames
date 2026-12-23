@@ -43,9 +43,9 @@ export interface RoomView {
   settings: Settings;
   players: { id: string; name: string; connected: boolean; ready: boolean }[];
   /** Late arrivals who wait for an answer. Only the host gets them. */
-  requests: { id: string; msLeft: number }[];
+  openRequests: { id: string; msLeft: number }[];
   /** The state of your own request to join the match, or null. */
-  request: RequestState | null;
+  myRequest: RequestState | null;
   /** Why the host cannot start yet, or null. */
   startBlocked: string | null;
   /** Time left on the current turn, or before the next round is dealt. null when no clock runs. */

@@ -69,12 +69,6 @@ export function App() {
   }, [error]);
 
   const leave = () => {
-    const table = room?.table;
-    const underWay = table && (table.playing || ('matchActive' in table && table.matchActive));
-    // Spectators, eliminated players and those who have finished their hand have nothing left to lose.
-    if (underWay && table.seats.some((s) => s.id === room.you && !s.out)) {
-      if (!confirm('Leave now? You lose your seat and this counts as a loss.')) return;
-    }
     // Clear the link first, or the app would rejoin the room straight away.
     setPath('/');
     void run('leave');

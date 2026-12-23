@@ -48,14 +48,16 @@ interface Seat {
 
 const newSeat = (): Seat => ({ chips: START_CHIPS, bet: 0, cards: [], done: false, out: false, result: null });
 
-/** Who won a match. "none" is a match alone that stopped before the dealer won. */
-type Winner = { kind: 'player'; winner: string } | { kind: 'draw' } | { kind: 'dealer' } | { kind: 'none' };
-export type BlackjackResult = Winner & { endedByHost: boolean };
+/** How a match ended. "none" is a solo match that stopped before the dealer won. */
+type MatchEnd = { kind: 'player'; winner: string } | { kind: 'draw' } | { kind: 'dealer' } | { kind: 'none' };
+export type BlackjackResult = MatchEnd & { endedByHost: boolean };
 
 export interface BlackjackView {
   game: 'blackjack';
   playing: boolean;
   matchActive: boolean;
+  /** True while only one player has ever played in this match. */
+  solo: boolean;
   phase: 'idle' | 'betting' | 'acting';
   round: number;
   turn: string | null;
@@ -148,15 +150,14 @@ export class BlackjackTable implements Table<BlackjackView> {
     else if (this.turn === id) this.nextTurn();
   }
 
-  /** Seats stay when players leave, so nobody gets new chips by coming back. */
-  canAdd(id: string) {
-    return this.matchActive && !this.seats.has(id);
-  }
-
-  add(id: string) {
-    if (this.playing || !this.canAdd(id)) throw new RuleError('This player cannot join the match now.');
-    this.seats.set(id, newSeat());
-  }
+  readonly lateArrivals = {
+    /** Seats stay when players leave, so nobody gets new chips by coming back. */
+    canAdd: (id: string) => this.matchActive && !this.seats.has(id),
+    add: (id: string) => {
+      if (this.playing || !this.lateArrivals.canAdd(id)) throw new RuleError('This player cannot join the match now.');
+      this.seats.set(id, newSeat());
+    },
+  };
 
   endMatch() {
     if (!this.matchActive) throw new RuleError('No match is being played.');
@@ -175,6 +176,7 @@ export class BlackjackTable implements Table<BlackjackView> {
       game: 'blackjack',
       playing: this.playing,
       matchActive: this.matchActive,
+      solo: this.solo(),
       phase: this.phase,
       round: this.round,
       turn: this.turn,
@@ -189,7 +191,7 @@ export class BlackjackTable implements Table<BlackjackView> {
     };
   }
 
-  /** True while only one player has ever played in this match. Seats stay when players leave. */
+  /** Seats stay when players leave, so they count everyone who has played. */
   private solo() {
     return this.seats.size === 1;
   }
@@ -280,9 +282,9 @@ export class BlackjackTable implements Table<BlackjackView> {
     this.step++;
   }
 
-  private finish(winner: Winner, endedByHost = false) {
+  private finish(end: MatchEnd, endedByHost = false) {
     this.endRound();
     this.matchActive = false;
-    this.final = { ...winner, endedByHost };
+    this.final = { ...end, endedByHost };
   }
 }

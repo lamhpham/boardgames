@@ -106,7 +106,7 @@ export function Table({ room, table, seats, nameOf, status, middle, hand, bar, m
               const marks = [p.id === hostId && 'Host', !p.connected && 'reconnecting'].filter(Boolean).join(', ');
               return (p.id === you ? 'you' : p.name) + (marks && ` (${marks})`);
             }).join(', ')}.
-            {me && <span role="status"> {room.request && REQUEST_TEXT[room.request]} {(!room.request || room.request === 'refused') && nextPlay}</span>}
+            {me && <span role="status"> {room.myRequest && REQUEST_TEXT[room.myRequest]} {(!room.myRequest || room.myRequest === 'refused') && nextPlay}</span>}
           </p>
         )}
         <p className="status" aria-live="polite">{status}</p>

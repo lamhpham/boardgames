@@ -1,5 +1,5 @@
 import { randomInt } from 'node:crypto';
-import { DEAL_SECONDS, DECK, field, GAMES, playersOver, REQUEST_SECONDS, RESPONSE_SECONDS, RuleError, type GameId, type RequestState, type RoomView, type Settings, type Table, type TableView } from '@cards/engine';
+import { DEAL_SECONDS, DECK, field, GAMES, playersOver, REQUEST_SECONDS, RESPONSE_SECONDS, RESPONSE_TEXT, RuleError, type GameId, type RequestState, type RoomView, type Settings, type Table, type TableView } from '@cards/engine';
 
 export const RECONNECT_MS = 30_000;
 
@@ -31,7 +31,7 @@ export function parseSettings(game: GameId, payload: unknown): Settings {
   }
   const wanted = field(payload, 'responseSeconds');
   const responseSeconds = RESPONSE_SECONDS.find((seconds) => seconds === wanted);
-  if (responseSeconds === undefined) throw new RuleError('Choose a response time of 10, 20 or 30 seconds, or no limit.');
+  if (responseSeconds === undefined) throw new RuleError(`Choose a response time of ${RESPONSE_TEXT}.`);
   return { maxPlayers, responseSeconds };
 }
 
@@ -61,7 +61,7 @@ export class Room {
     if (this.players.length >= this.settings.maxPlayers) throw new RuleError('This room is full.');
     const player: Player = { id, name, ready: false, expiry: null, request: null };
     this.players.push(player);
-    if (this.table.canAdd?.(id)) this.openRequest(player);
+    if (this.table.lateArrivals?.canAdd(id)) this.openRequest(player);
     this.hostId ||= id;
     this.changed();
   }
@@ -91,7 +91,7 @@ export class Room {
   }
 
   /** Returns who had to go. The host must have named exactly them, because someone may join or leave while the host confirms. */
-  changeSettings(id: string, settings: Settings, named: unknown[] = []): string[] {
+  changeSettings(id: string, settings: Settings, named: unknown[]): string[] {
     if (id !== this.hostId) throw new RuleError('Only the host can change the settings.');
     if (this.table.playing || this.table.matchActive) throw new RuleError('The settings cannot change while a match or round is being played.');
     const removed = playersOver(this.players, this.hostId, settings.maxPlayers);
@@ -141,10 +141,10 @@ export class Room {
       hostId: this.hostId,
       settings: this.settings,
       players: this.players.map((p) => ({ id: p.id, name: p.name, ready: p.ready, connected: !p.expiry })),
-      requests: this.players.flatMap(({ id: from, request }) =>
+      openRequests: this.players.flatMap(({ id: from, request }) =>
         id === this.hostId && request?.state === 'open' ? [{ id: from, msLeft: Math.max(0, request.deadline - Date.now()) }] : [],
       ),
-      request: this.players.find((p) => p.id === id)?.request?.state ?? null,
+      myRequest: this.players.find((p) => p.id === id)?.request?.state ?? null,
       startBlocked: this.startBlocked(),
       msLeft: this.timer ? Math.max(0, this.deadline - Date.now()) : null,
       table: this.hasStarted ? this.table.view(id) : null,
@@ -193,7 +193,7 @@ export class Room {
   private deal() {
     for (const player of this.players) {
       if (player.request?.state !== 'accepted') continue;
-      this.table.add?.(player.id);
+      this.table.lateArrivals?.add(player.id);
       this.endRequest(player);
       // Like everyone else in the match, they need not say it again for the next one.
       player.ready = true;

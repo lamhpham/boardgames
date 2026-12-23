@@ -53,7 +53,7 @@ function playRound(table: BlackjackTable, cards: string, bets: Record<string, nu
   while (table.playing) table.timeout();
 }
 
-test('one player alone goes on past 20 rounds, until the dealer has all their chips', () => {
+test('a solo match goes on past 20 rounds, until the dealer has all the player’s chips', () => {
   const table = new BlackjackTable();
   for (let round = 1; round <= 30; round++) {
     playRound(table, '10♠ 9♠ 10♥ 9♥', { a: 100 });
@@ -97,23 +97,25 @@ test('when only one player stays, they win and keep their open bet', () => {
 test('a player added to a solo match gets 1,000 chips at the next deal, and makes it a normal match', () => {
   const table = new BlackjackTable();
   playRound(table, '10♠ 9♠ 10♥ 8♥', { a: 100 });
-  expect(table.canAdd('b')).toBe(true);
-  table.add('b');
+  expect(table.view('a').solo).toBe(true);
+  expect(table.lateArrivals.canAdd('b')).toBe(true);
+  table.lateArrivals.add('b');
+  expect(table.view('a').solo).toBe(false);
   playRound(table, '10♠ 9♠ 10♣ 9♣ 10♥ 9♥', { a: 100, b: 100 });
   expect(table.view('b')).toMatchObject({ round: 2, matchActive: true, seats: [{ id: 'a', chips: 1100 }, { id: 'b', chips: 1000 }] });
   table.leave('b');
-  expect(table.view('a')).toMatchObject({ matchActive: false, final: { kind: 'player', winner: 'a' } });
+  expect(table.view('a')).toMatchObject({ matchActive: false, solo: false, final: { kind: 'player', winner: 'a' } });
 });
 
 test('nobody is added during a round, without a match, or twice in one match', () => {
   const table = new BlackjackTable();
-  expect(() => table.add('a')).toThrow('cannot join');
+  expect(() => table.lateArrivals.add('a')).toThrow('cannot join');
   table.start(['a', 'b', 'c'], [...DECK]);
   table.leave('c');
-  expect(() => table.add('d')).toThrow('cannot join');
+  expect(() => table.lateArrivals.add('d')).toThrow('cannot join');
   while (table.playing) table.timeout();
-  expect([table.canAdd('b'), table.canAdd('c'), table.canAdd('d')]).toEqual([false, false, true]);
-  expect(() => table.add('c')).toThrow('cannot join');
+  expect([table.lateArrivals.canAdd('b'), table.lateArrivals.canAdd('c'), table.lateArrivals.canAdd('d')]).toEqual([false, false, true]);
+  expect(() => table.lateArrivals.add('c')).toThrow('cannot join');
   expect(table.view('c').seats.map((s) => s.id)).toEqual(['a', 'b', 'c']);
 });
 
@@ -192,7 +194,7 @@ test('the host ends a match between rounds: settled bets do not come back', () =
   expect(() => table.endMatch()).toThrow('No match is being played.');
 });
 
-test('a match alone that the host ends keeps the final chips and has no winner', () => {
+test('a solo match that the host ends keeps the final chips and has no winner', () => {
   const table = new BlackjackTable();
   playRound(table, '10♠ 9♠ 10♥ 8♥', { a: 100 });
   table.start([], deckFor('5♠ 6♠ 10♥ 7♥'));
@@ -202,7 +204,7 @@ test('a match alone that the host ends keeps the final chips and has no winner',
   expect(table.view('a')).toMatchObject({ matchActive: false, final: { kind: 'none', endedByHost: true } });
 });
 
-test('a player alone who leaves ends the match without a winner', () => {
+test('a player who leaves a solo match ends it without a winner', () => {
   const table = new BlackjackTable();
   table.start(['a'], [...DECK]);
   table.leave('a');

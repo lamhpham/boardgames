@@ -4,6 +4,7 @@ import type { Run } from './App';
 import { Avatar } from './Avatar';
 import { Blackjack, noteOf } from './Blackjack';
 import { Cards } from './Card';
+import { Confirm, type Question } from './Confirm';
 import { LateArrivals } from './LateArrivals';
 import { Poker } from './Poker';
 import { Rules } from './Rules';
@@ -27,23 +28,68 @@ export interface MatchProps<View> extends TableProps<View> {
   nextRound: ReactNode;
 }
 
+type Asking = 'leave' | 'endMatch' | { maxPlayers: number };
+
 export function Room({ room, run, leave }: { room: LiveRoom; run: Run; leave: () => void }) {
-  const { table, you } = room;
+  const { table, you, hostId } = room;
+  const [asking, setAsking] = useState<Asking | null>(null);
+  const [changing, setChanging] = useState(false);
   const rules = useRef<HTMLDialogElement>(null);
   const { muted, toggleMuted } = useTurnSignal(table, you);
-  const endMatch = () => {
-    const alone = table?.game === 'blackjack' && table.seats.length === 1;
-    if (confirm('End the match now? Open bets are returned' + (alone ? '.' : ', and the player with the most chips wins.'))) void run('endMatch');
-  };
+  const nameOf = (id: string) => room.players.find((p) => p.id === id)?.name ?? 'Player who left';
+  const underWay = table !== null && (table.playing || ('matchActive' in table && table.matchActive));
+  // Spectators, eliminated players and those who have finished their hand have nothing left to lose.
+  const canLose = underWay && table.seats.some((s) => s.id === you && !s.out);
+  const canEnd = table?.game === 'blackjack' && table.matchActive && you === hostId;
+
+  async function sendSettings(settings: Settings) {
+    setChanging(true);
+    // The server sends the new view before its answer, so the next change starts from the new values.
+    await run('settings', { ...settings, removed: playersOver(room.players, hostId, settings.maxPlayers).map((p) => p.id) });
+    setChanging(false);
+  }
+
+  function changeSettings(settings: Settings) {
+    if (changing) return;
+    // Cancelling needs nothing more: React puts the select back to the room's value.
+    if (playersOver(room.players, hostId, settings.maxPlayers).length) setAsking({ maxPlayers: settings.maxPlayers });
+    else void sendSettings(settings);
+  }
+
+  /** Made from the current view, so an open question never shows old facts. null once it no longer applies. */
+  function questionFor(what: Asking): Question | null {
+    if (what === 'leave') return canLose ? { text: 'Leave now? You lose your seat and this counts as a loss.', yes: 'Leave', onYes: leave } : null;
+    if (what === 'endMatch') {
+      if (!canEnd) return null;
+      return {
+        text: 'End the match now? Open bets are returned' + (table.solo ? '.' : ', and the player with the most chips wins.'),
+        yes: 'End match',
+        onYes: () => void run('endMatch'),
+      };
+    }
+    const { maxPlayers } = what;
+    const leaving = playersOver(room.players, hostId, maxPlayers);
+    if (underWay || you !== hostId || !leaving.length) return null;
+    return {
+      text: `Lower the maximum to ${maxPlayers}? This removes ${leaving.map((p) => p.name).join(', ')} from the room.`,
+      yes: 'Lower it',
+      onYes: () => void sendSettings({ ...room.settings, maxPlayers }),
+    };
+  }
+  const question = asking && questionFor(asking);
+  // Forgotten, or it would come back in the next match.
+  if (asking && !question) setAsking(null);
+
   const bar = (
     <>
-      <button onClick={leave}>Leave</button>
+      <button onClick={() => (canLose ? setAsking('leave') : leave())}>Leave</button>
       <button onClick={() => rules.current?.showModal()}>Rules</button>
       <button aria-label="Mute sound" aria-pressed={muted} title={muted ? 'Sound is off' : 'Sound is on'} onClick={toggleMuted}>{muted ? '🔇' : '🔊'}</button>
-      {table?.game === 'blackjack' && table.matchActive && you === room.hostId && <button onClick={endMatch}>End match</button>}
+      {canEnd && <button onClick={() => setAsking('endMatch')}>End match</button>}
     </>
   );
-  const nameOf = (id: string) => room.players.find((p) => p.id === id)?.name ?? 'Player who left';
+  // Also inside each open dialog, because everything outside one is out of reach.
+  const lateArrivals = room.openRequests.length > 0 && <LateArrivals room={room} nameOf={nameOf} run={run} />;
   const props = {
     room,
     nameOf,
@@ -51,18 +97,18 @@ export function Room({ room, run, leave }: { room: LiveRoom; run: Run; leave: ()
     act: (action: unknown) => run('act', action),
     bar,
   };
-  const nextRound = room.deadline !== null && <NextRound deadline={room.deadline} deal={you === room.hostId ? () => void run('start') : null} />;
+  const nextRound = room.deadline !== null && <NextRound deadline={room.deadline} deal={you === hostId ? () => void run('start') : null} />;
 
   return (
     <main className="room" aria-label={GAMES[room.game].name}>
-      {room.requests.length > 0 && <LateArrivals room={room} nameOf={nameOf} run={run} />}
+      {lateArrivals}
       {table?.game === 'tienlen' && table.playing ? <TienLen {...props} table={table} /> : table?.game === 'poker' && table.matchActive ? (
         <Poker {...props} table={table} nextRound={nextRound} />
       ) : table?.game === 'blackjack' && table.matchActive ? (
         <Blackjack {...props} table={table} nextRound={nextRound} />
       ) : (
         <>
-          <div className="felt"><RoomPanel room={room} run={run} nameOf={nameOf} /></div>
+          <div className="felt"><RoomPanel room={room} run={run} nameOf={nameOf} changing={changing} changeSettings={changeSettings} /></div>
           <footer className="dock">
             {bar}
             {room.deadline !== null && <div className="moves"><NextRound deadline={room.deadline} deal={null} /></div>}
@@ -73,7 +119,9 @@ export function Room({ room, run, leave }: { room: LiveRoom; run: Run; leave: ()
         <p>{settingsText(room.settings)}</p>
         <Rules game={room.game} />
         <form method="dialog"><button className="primary">Close rules</button></form>
+        {lateArrivals}
       </dialog>
+      {question && <Confirm {...question} onClose={() => setAsking(null)}>{lateArrivals}</Confirm>}
     </main>
   );
 }
@@ -149,7 +197,15 @@ function CardLine({ label, cards, text }: CardLineProps) {
   return <span className="held" role="group" aria-label={label}>{cards.length > 0 && <Cards cards={cards} />}{text}</span>;
 }
 
-function RoomPanel({ room, run, nameOf }: { room: RoomView; run: Run; nameOf: (id: string) => string }) {
+interface RoomPanelProps {
+  room: RoomView;
+  run: Run;
+  nameOf: (id: string) => string;
+  changing: boolean;
+  changeSettings: (settings: Settings) => void;
+}
+
+function RoomPanel({ room, run, nameOf, changing, changeSettings }: RoomPanelProps) {
   const [copied, setCopied] = useState(false);
   const [showLink, setShowLink] = useState(false);
   const { table, you, hostId } = room;
@@ -168,13 +224,6 @@ function RoomPanel({ room, run, nameOf }: { room: RoomView; run: Run; nameOf: (i
   const link = location.origin + '/r/' + room.code;
   const hint = room.startBlocked
     ?? (you === hostId ? 'Everyone is ready.' : room.msLeft === null ? `Waiting for ${hostName} to deal.` : `${hostName} can deal sooner.`);
-
-  function changeSettings(settings: Settings) {
-    const leaving = playersOver(room.players, hostId, settings.maxPlayers);
-    // Cancelling needs nothing more: React puts the select back to the room's value.
-    if (leaving.length && !confirm(`Lower the maximum to ${settings.maxPlayers}? This removes ${leaving.map((p) => p.name).join(', ')} from the room.`)) return;
-    void run('settings', { ...settings, removed: leaving.map((p) => p.id) });
-  }
 
   async function invite() {
     // Desktop browsers can have a share menu too, but there a copied link is quicker.
@@ -201,7 +250,7 @@ function RoomPanel({ room, run, nameOf }: { room: RoomView; run: Run; nameOf: (i
       <header><h1>{title}{note && <small>{note}</small>}{you !== hostId && <small>{settingsText(room.settings)}</small>}</h1><span>{room.players.length} of {maxPlayers}</span></header>
       {you === hostId && (
         <div className="settings">
-          <SettingsFields game={room.game} settings={room.settings} onChange={changeSettings} />
+          <SettingsFields game={room.game} settings={room.settings} disabled={changing} onChange={changeSettings} />
         </div>
       )}
       <ul>

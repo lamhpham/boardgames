@@ -1,11 +1,11 @@
-import type { GameId } from '@cards/engine';
+import { REQUEST_SECONDS, RESPONSE_TEXT, type GameId } from '@cards/engine';
 
 const MATCH_DEAL = 'The host starts each match. After that, the next round is dealt 15 seconds after the last result. The host can deal sooner.';
 
 const MATCH_CHANGES = 'before the first match and after a match ends';
 
 const settingsRule = (covers: string, changes: string) =>
-  `The host chooses the maximum number of players and the response time: 10, 20 or 30 seconds, or no limit. The host can change both ${changes}. If the new maximum is below the number of players in the room, the last to arrive are removed, but never the host. The response time covers ${covers}. With no limit, a connected player is waited for however long it takes. A lost seat is freed after 30 seconds in any case.`;
+  `The host chooses the maximum number of players and the response time: ${RESPONSE_TEXT}. The host can change both ${changes}. If the new maximum is below the number of players in the room, the last to arrive are removed, but never the host. The response time covers ${covers}. With no limit, a connected player is waited for however long it takes. A lost seat is freed after 30 seconds in any case.`;
 
 const RULES: Record<GameId, string[]> = {
   tienlen: [
@@ -32,7 +32,7 @@ const RULES: Record<GameId, string[]> = {
     'You can also play alone, for as long as you have chips. When you run out, the dealer wins.',
     'The host can end the match at any time, even when eliminated. With friends, the player with the most chips wins, and a tie is a draw. A match played alone then ends with your final chips and no winner.',
     'When a match ends during a round, because the host ends it or everyone else leaves, unfinished bets are returned first. A hand over 21 has already lost its bet.',
-    'When someone arrives during a match, the host has 10 seconds to accept them. They then play from the next round with 1,000 chips. Without a yes they watch until the match ends, or leave and join again to ask once more. Nobody who already played in the match gets new chips in it.',
+    `When someone arrives during a match, the host has ${REQUEST_SECONDS} seconds to accept them. They then play from the next round with 1,000 chips. Without a yes they watch until the match ends, or leave and join again to ask once more. Nobody who already played in the match gets new chips in it.`,
     settingsRule('every bet and every turn', MATCH_CHANGES),
     MATCH_DEAL,
   ],
