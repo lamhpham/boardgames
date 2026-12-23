@@ -22,6 +22,8 @@
   --avatar: #c9cfea;
   --notice: #000;
   --shadow: rgb(0 0 0 / 0.35);
+  --glow: rgb(240 180 69 / 0.6);
+  --oval: rgb(244 241 232 / 0.18);
   --backdrop: rgb(0 0 0 / 0.65);
   --display: 'Chakra Petch', 'Be Vietnam Pro', sans-serif;
   --card-w: 3.6rem;
@@ -121,6 +123,43 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
 .note { font-weight: 600; }
 .winner { font-size: 2rem; color: var(--accent); }
 
+.spread { display: flex; justify-content: center; --gap: 0.3rem; }
+.spread > * + * { margin-left: min(var(--gap), calc((100% - var(--n) * var(--card-w)) / (var(--n) - 1))); }
+
+/* The parts every game's table shares. Seats keep --edge-x and --edge-y between their middle and the edge. */
+.felt.table { gap: 0; padding: 0; overflow-x: hidden; --edge-x: 7.5rem; --edge-y: 4.5rem; --card-w: 4.8rem; }
+.ring { position: relative; flex: 1 0 17rem; }
+.oval { position: absolute; inset: 14% 12% 12%; border: 2px solid var(--oval); border-radius: 50%; }
+.seat { position: absolute; left: calc(50% + var(--x) * min(39%, 50% - var(--edge-x))); top: calc(46% - var(--y) * (46% - var(--edge-y))); display: flex; flex-direction: column; align-items: center; translate: -50% -50%; }
+.seat.own { top: auto; bottom: 0.5rem; translate: -50% 0; }
+.plate { position: relative; display: flex; align-items: center; gap: 0.5rem; width: max-content; padding: 0.35rem 0.8rem 0.35rem 0.35rem; border-radius: 6px; background: var(--shell); line-height: 1.2; }
+.plate .state { color: var(--text); font-weight: 600; }
+.seat.dim .avatar, .seat.dim .who { opacity: 0.65; }
+.seat.active .plate { box-shadow: 0 0 0 3px var(--accent), 0 0 24px 4px var(--glow); }
+.star { position: absolute; top: -0.7rem; left: -0.4rem; color: var(--accent); font-size: 1.1rem; line-height: 1; text-shadow: 0 0 3px var(--notice); }
+.count { position: absolute; top: -0.6rem; right: -0.6rem; min-width: 1.5rem; padding: 0.3rem 0.4rem; border-radius: 99px; background: var(--accent); color: var(--accent-ink); font-weight: 700; font-size: 0.85rem; line-height: 1; text-align: center; }
+.time { min-width: 1.9rem; padding: 0.2rem 0.3rem; border-radius: 6px; background: var(--shell-2); font: 700 1.2rem/1 var(--display); text-align: center; }
+.time.late { background: var(--red); color: var(--go-ink); animation: beat 1s infinite; }
+@keyframes beat { 50% { scale: 1.2; } }
+.backs { width: 9rem; margin-bottom: -1.4rem; --card-w: 2.6rem; }
+.backs .spread { --gap: calc(0.35rem - var(--card-w)); }
+.middle { position: absolute; left: 50%; top: 50%; width: 50%; translate: -50% -50%; text-align: center; font-weight: 600; }
+.thrown { animation: throw 0.3s ease-out; }
+.thrown p { margin-top: 0.4rem; font-size: 0.9rem; line-height: 1.2; }
+@keyframes throw { from { transform: translate(calc(var(--x) * 35vw), calc(var(--y) * -25vh)) scale(0.7); opacity: 0; } }
+.watching { padding: 0 1rem; font-size: 0.85rem; text-align: center; }
+.status { min-height: 1.5rem; padding: 0 0.75rem; font-weight: 600; text-align: center; }
+.status:last-child { margin-bottom: 0.75rem; }
+.fan { padding: 1.4rem 1.5rem 2.4rem; --card-w: 6.4rem; }
+.fan.spread { --gap: calc(var(--card-w) * -0.32); }
+.fan > :has(:focus-visible) { z-index: 1; }
+/* Inside the card and not gold, so it differs from a selected card. */
+.fan .card:focus-visible { outline-color: var(--go); outline-offset: -5px; }
+.fan .card { display: block; transition: transform 0.12s; }
+.fan .card[aria-pressed='true'] { transform: translateY(-1rem); box-shadow: 0 0 0 3px var(--accent), 0 4px 8px var(--shadow); }
+.moves { display: flex; flex: 1; justify-content: center; gap: 0.6rem; }
+.moves button { flex: 0 1 9rem; }
+
 .seats { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: 0.6rem; --card-w: 2.6rem; }
 .seats.wide { grid-template-columns: repeat(auto-fit, minmax(10.5rem, 1fr)); }
 .seats li { display: flex; flex-direction: column; gap: 0.15rem; padding: 0.5rem 0.75rem; border-radius: 6px; background: var(--shell-2); border-left: 6px solid transparent; font-size: 0.95rem; }
@@ -132,11 +171,7 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
 .centre { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.6rem; min-height: 9.5rem; text-align: center; font-weight: 600; }
 .centre .cards { justify-content: center; }
 .mine h2 { margin-bottom: 0.9rem; font-size: 1.1rem; }
-.hand { display: flex; flex-wrap: wrap; gap: 0.35rem; }
-.hand .card { cursor: pointer; transition: transform 0.12s; }
-.hand .card[aria-pressed='true'] { transform: translateY(-0.6rem); box-shadow: 0 0 0 3px var(--accent); }
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; }
-.mine .actions { margin-top: 1rem; }
 .actions > button { flex: 1 1 6rem; max-width: 14rem; }
 .actions label { flex: 1 1 12rem; font-weight: 600; }
 .actions input { display: block; width: 100%; margin: 0; min-height: 2rem; accent-color: var(--accent); }
@@ -145,14 +180,16 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
 .clock span { position: absolute; inset: 0 auto 0 0; background: var(--felt-1); transition: width 0.25s linear; }
 .clock b { position: relative; display: block; padding: 0.25rem 0.75rem; line-height: 1.5rem; white-space: nowrap; }
 
-.results, dialog { padding: 1.25rem; border: 0; border-radius: 8px; background: var(--shell-2); color: var(--text); }
+dialog { padding: 1.25rem; border: 0; border-radius: 8px; background: var(--shell-2); color: var(--text); }
 .room-panel { flex: none; width: 100%; max-width: 26rem; margin-inline: auto; border-radius: 8px; background: var(--shell); box-shadow: 0 12px 40px var(--shadow); overflow: hidden; }
 .waiting .room-panel { margin-block: auto; }
 .room-panel header, .room-panel li, .room-panel footer { display: flex; align-items: center; gap: 0.7rem; padding: 0.55rem 1rem; }
 .room-panel header { justify-content: space-between; padding-block: 0.9rem; font-weight: 600; }
+.room-panel header span { white-space: nowrap; }
 .room-panel h1 { font-size: 1.25rem; }
 .room-panel li { border-top: 1px solid var(--line); font-weight: 600; }
-.room-panel .who { margin-right: auto; line-height: 1.2; }
+.room-panel .who { flex: 1; min-width: 0; line-height: 1.2; }
+.end { display: flex; align-items: center; gap: 0.7rem; white-space: nowrap; }
 .room-panel .host { color: var(--accent); }
 .room-panel .unready, .room-panel .empty { color: var(--muted); font-weight: 400; }
 .empty .avatar { border: 2px dashed var(--line); background: none; }
@@ -162,8 +199,12 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
 .invite { background: var(--shell); line-height: 1.2; text-align: left; }
 .invite b { letter-spacing: 0.12em; }
 .room-panel input { width: 100%; margin-top: 0.4rem; min-height: 2.75rem; padding: 0 0.75rem; border: 1px solid var(--line); border-radius: 6px; background: var(--shell); }
-.results table { width: 100%; margin-top: 0.75rem; border-collapse: collapse; }
-.results th, .results td { padding: 0.4rem 0.5rem 0.4rem 0; border-bottom: 1px solid var(--line); text-align: left; }
+.room-panel li:has(.held) { flex-wrap: wrap; row-gap: 0.35rem; }
+.delta { font-size: 1.1rem; }
+.held { flex: 1 0 100%; --card-w: 1.9rem; }
+.held .spread { justify-content: start; }
+.held .card { font-size: calc(var(--card-w) * 0.42); }
+.held .pip { display: none; }
 dialog { max-width: min(38rem, calc(100vw - 2rem)); box-shadow: 0 0 0 1px var(--line); }
 dialog::backdrop { background: var(--backdrop); }
 dialog li { margin-bottom: 0.7rem; }
@@ -172,6 +213,8 @@ dialog li { margin-bottom: 0.7rem; }
 .offline { top: 1rem; }
 /* Clear of the bar at the bottom of a room. */
 .toast { bottom: 5.5rem; }
+/* At a table it would hide the Hand there. */
+.room:has(.table) ~ .toast { top: 0.75rem; bottom: auto; }
 .loading { padding: 3rem; }
 
 @media (max-width: 44rem) {
@@ -194,8 +237,24 @@ dialog li { margin-bottom: 0.7rem; }
   .mine:has(> .cards) { display: flex; align-items: center; gap: 0.75rem; --card-w: 2.6rem; }
   .mine:has(> .cards) h2 { margin: 0; }
   .felt > .actions { position: sticky; bottom: -0.65rem; margin: 0 -0.75rem -0.65rem; padding: 0.5rem 0.75rem; background: var(--shell); }
-  /* Seven cards to a row, so 13 cards stay large enough to tap. */
-  .hand { display: grid; grid-template-columns: repeat(7, 1fr); --card-w: 2.8rem; }
-  .hand .card { width: auto; height: auto; aspect-ratio: 1 / 1.4; }
+  .felt.table { --edge-x: 3.5rem; --edge-y: 3.9rem; --card-w: 3.1rem; }
+  .seat:not(.own) .plate { flex-direction: column; gap: 0.1rem; width: 5.4rem; padding: 0.3rem; text-align: center; font-size: 0.75rem; }
+  .seat:not(.own) .avatar { width: 1.7rem; height: 1.7rem; font-size: 1.05rem; }
+  .seat:not(.own) small { font-size: 0.7rem; }
+  .seat:not(.own) .time { position: absolute; left: 50%; bottom: -1.2rem; translate: -50% 0; font-size: 1rem; }
+  .end { flex-direction: column; align-items: end; gap: 0; line-height: 1.2; }
+  .held { --card-w: 1.75rem; }
+  .middle { width: calc(100% - 13rem); }
+  .backs { width: 4.4rem; margin-bottom: -0.9rem; --card-w: 1.7rem; }
+  .fan { --card-w: 4.9rem; padding: 1.1rem 1rem 2rem; }
+  .status { font-size: 0.95rem; }
+  .dock { padding-inline: 0.75rem; }
+  .dock button { padding-inline: 0.8rem; }
 }
-@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+/* A phone whose browser bars take part of the height. */
+@media (max-width: 44rem) and (max-height: 38rem) {
+  .felt.table { --edge-y: 3.5rem; }
+  .backs { display: none; }
+  .middle { top: 54%; --card-w: 2.6rem; }
+}
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }

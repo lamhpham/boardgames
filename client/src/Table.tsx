@@ -1,0 +1,123 @@
+import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
+import { seatsAfter, TURN_SECONDS, type RoomView, type TableView } from '@cards/engine';
+import { Avatar } from './Avatar';
+import { CardRow } from './Card';
+
+export type LiveRoom = RoomView & { deadline: number | null };
+
+export interface SeatInfo {
+  id: string;
+  info: string;
+  note: string;
+  /** How many cards the seat holds face down. */
+  cards: number;
+  active: boolean;
+  dim: boolean;
+}
+
+// In Tien Len, "out" also covers players who finished the round, and they did play.
+export const isInPlay = (table: TableView, id: string) => table.seats.some((s) => s.id === id && !('left' in s ? s.left : s.out));
+
+export function useSecondsLeft(deadline: number, total: number) {
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 250);
+    return () => clearInterval(timer);
+  }, []);
+  return Math.min(total, Math.max(0, (deadline - now) / 1000));
+}
+
+/** The viewer sits at the bottom. The others follow in playing order, from right to left over the top. */
+export function seatSpot(ids: string[], you: string, id: string): CSSProperties {
+  const others = seatsAfter(ids, you).filter((other) => other !== you);
+  const angle = others.length === 1 ? Math.PI / 2 : (Math.PI * others.indexOf(id)) / (others.length - 1);
+  // x: 1 is right, -1 is left. y: 1 is the top of the oval, 0 its middle.
+  const spot = id === you ? { x: 0, y: -1 } : { x: Math.cos(angle), y: Math.sin(angle) };
+  return { '--x': spot.x, '--y': spot.y } as CSSProperties;
+}
+
+interface Props {
+  room: LiveRoom;
+  table: TableView;
+  seats: SeatInfo[];
+  nameOf: (id: string) => string;
+  /** One line about what happens now. */
+  status: string;
+  middle: ReactNode;
+  hand: ReactNode;
+  /** Buttons that are always in the bar. */
+  bar: ReactNode;
+  moves: ReactNode;
+}
+
+export function Table({ room, table, seats, nameOf, status, middle, hand, bar, moves }: Props) {
+  const { you } = room;
+  const ids = seats.map((s) => s.id);
+  const watching = room.players.filter((p) => !isInPlay(table, p.id));
+  return (
+    <>
+      <div className="felt table">
+        <div className="ring">
+          <div className="oval" />
+          <ul>
+            {seatsAfter(ids, you).map((id) => (
+              <Seat
+                key={id}
+                seat={seats.find((s) => s.id === id)!}
+                name={id === you ? 'You' : nameOf(id)}
+                picture={nameOf(id)}
+                mine={id === you}
+                host={id === room.hostId}
+                away={room.players.some((p) => p.id === id && !p.connected)}
+                spot={seatSpot(ids, you, id)}
+                deadline={room.deadline}
+              />
+            ))}
+          </ul>
+          <div className="middle" aria-live="polite">{middle}</div>
+        </div>
+        {watching.length > 0 && (
+          <p className="watching">
+            Watching: {watching.map((p) => (p.id === you ? 'you' : p.name)).join(', ')}.
+            {watching.some((p) => p.id === you) && ` You join when this ${table.game === 'tienlen' ? 'round' : 'match'} ends.`}
+          </p>
+        )}
+        <p className="status" aria-live="polite">{status}</p>
+        {hand}
+      </div>
+      <footer className="dock">{bar}<div className="moves">{moves}</div></footer>
+    </>
+  );
+}
+
+interface SeatProps {
+  seat: SeatInfo;
+  name: string;
+  picture: string;
+  mine: boolean;
+  host: boolean;
+  away: boolean;
+  spot: CSSProperties;
+  deadline: number | null;
+}
+
+function Seat({ seat, name, picture, mine, host, away, spot, deadline }: SeatProps) {
+  const note = [seat.note, away && 'Reconnecting'].filter(Boolean).join(', ');
+  return (
+    <li className={'seat' + (mine ? ' own' : '') + (seat.active ? ' active' : '') + (seat.dim ? ' dim' : '')} style={spot} aria-current={seat.active}>
+      {!mine && seat.cards > 0 && <span className="backs" aria-hidden><CardRow cards={Array<null>(seat.cards).fill(null)} /></span>}
+      <div className="plate">
+        <Avatar name={picture} />
+        <span className="who"><b>{name}</b><small>{seat.info}</small>{note && <small className="state">{note}</small>}</span>
+        {host && <span className="star" role="img" aria-label="Host" title="Host">★</span>}
+        {seat.cards > 0 && <span className="count" role="img" aria-label={seat.cards + (seat.cards === 1 ? ' card left' : ' cards left')}>{seat.cards}</span>}
+        {seat.active && deadline !== null && <TimeLeft deadline={deadline} />}
+      </div>
+    </li>
+  );
+}
+
+function TimeLeft({ deadline }: { deadline: number }) {
+  const seconds = Math.ceil(useSecondsLeft(deadline, TURN_SECONDS));
+  return <b className={'time' + (seconds <= 5 ? ' late' : '')} role="timer" aria-label={seconds + ' seconds left'}>{seconds}</b>;
+}

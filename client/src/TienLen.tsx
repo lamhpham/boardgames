@@ -1,79 +1,66 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { isFourPairChop, type TienLenView } from '@cards/engine';
-import { Card, Cards } from './Card';
-import { Seat, type TableProps } from './Room';
+import { CardRow, Fan } from './Card';
+import type { TableProps } from './Room';
+import { seatSpot, Table, type LiveRoom } from './Table';
 
-const signed = (n: number) => (n > 0 ? '+' + n : String(n));
+function noteOf({ left, out, passed, cards }: TienLenView['seats'][number]) {
+  if (left) return 'Left';
+  if (out) return cards ? 'Out' : 'Finished';
+  return passed ? 'Passed' : '';
+}
 
-export function TienLen({ table, you, nameOf, act }: TableProps<TienLenView>) {
+export function TienLen({ room, table, you, nameOf, act, bar }: TableProps<TienLenView> & { room: LiveRoom; bar: ReactNode }) {
   const [picked, setPicked] = useState<number[]>([]);
-  const selected = picked.filter((card) => table.hand.includes(card));
+  const { trick, hand } = table;
+  const selected = picked.filter((card) => hand.includes(card));
   const myTurn = table.turn === you;
   const chopOnly = myTurn && table.chopOnly;
+  const inRound = table.seats.some((s) => s.id === you && !s.out);
+  const canChop = trick !== null && isFourPairChop(selected, trick.cards);
   // Four pairs in a row may chop out of turn.
-  const outOfTurnChop = !myTurn && selected.length === 8;
+  const outOfTurnChop = !myTurn && canChop && trick.by !== you;
   const toggle = (card: number) => setPicked(selected.includes(card) ? selected.filter((c) => c !== card) : [...selected, card]);
 
-  if (table.results) {
-    return (
-      <section className="results">
-        <h2>{nameOf(table.results[0].id)} wins round {table.round}</h2>
-        <table>
-          <thead><tr><th>Place</th><th>Player</th><th>Round</th><th>Points</th></tr></thead>
-          <tbody>
-            {table.results.map((r) => (
-              <tr key={r.id}>
-                <td>{r.place}</td>
-                <td>{nameOf(r.id)}{r.note && <small>{r.note}</small>}</td>
-                <td>{signed(r.delta)}</td>
-                <td>{table.points[r.id] ?? ''}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </section>
-    );
-  }
+  const turnName = nameOf(table.turn ?? '');
+  let status = myTurn ? 'Your turn' : turnName + '’s turn';
+  if (!trick) status = myTurn ? 'You lead. ' + (table.mustPlay === null ? 'Play any set.' : 'Include your lowest card.') : turnName + ' leads';
+  if (chopOnly) status = 'Chop with four pairs in a row, or pass.';
 
   return (
-    <>
-      <ul className="seats">
-        {table.seats.map((s) => (
-          <Seat key={s.id} name={s.id === you ? 'You' : nameOf(s.id)} turn={s.id === table.turn} dim={s.out || s.passed}>
-            <span>{s.out ? 'Out' : s.cards + (s.cards === 1 ? ' card' : ' cards')}{!s.out && s.passed && ', passed'}</span>
-            <span>{table.points[s.id] ?? 0} points</span>
-          </Seat>
-        ))}
-      </ul>
-      <section className="centre" aria-live="polite">
-        {table.trick ? (
-          <>
-            <Cards cards={table.trick.cards} />
-            <p>Played by {table.trick.by === you ? 'you' : nameOf(table.trick.by)}</p>
-            {chopOnly && <p>You may chop with four pairs in a row, or pass.</p>}
-          </>
-        ) : (
-          <p>{myTurn ? 'Lead with any set' : nameOf(table.turn ?? '') + ' leads'}{table.mustPlay !== null && ' that includes your lowest card'}</p>
-        )}
-      </section>
-      {table.hand.length > 0 && (
-        <section className="mine">
-          <h2>{myTurn ? 'Your turn' : 'Your hand'}</h2>
-          <div className="hand">
-            {table.hand.map((card) => <Card key={card} card={card} selected={selected.includes(card)} onClick={() => toggle(card)} />)}
-          </div>
-          <div className="actions">
-            <button disabled={!myTurn || !table.trick} onClick={() => void act({ type: 'pass' })}>Pass</button>
-            <button
-              className="primary"
-              disabled={chopOnly ? !isFourPairChop(selected, table.trick!.cards) : selected.length === 0 || (!myTurn && !outOfTurnChop)}
-              onClick={() => void act({ type: 'play', cards: selected })}
-            >
-              {chopOnly || outOfTurnChop ? 'Chop' : 'Play'}
-            </button>
-          </div>
-        </section>
+    <Table
+      room={room}
+      table={table}
+      nameOf={nameOf}
+      bar={bar}
+      status={status}
+      seats={table.seats.map((s) => ({
+        id: s.id,
+        info: s.id in table.points ? table.points[s.id] + ' points' : '',
+        note: noteOf(s),
+        cards: s.cards,
+        active: s.id === table.turn,
+        dim: s.out || s.passed,
+      }))}
+      middle={trick && (
+        <div key={trick.cards.join()} className="thrown" style={seatSpot(table.seats.map((s) => s.id), you, trick.by)}>
+          <CardRow cards={trick.cards} />
+          <p>Played by {trick.by === you ? 'you' : nameOf(trick.by)}</p>
+        </div>
       )}
-    </>
+      hand={hand.length > 0 && <Fan cards={hand} selected={selected} onToggle={toggle} />}
+      moves={inRound && (
+        <>
+          <button disabled={!myTurn || !trick} onClick={() => void act({ type: 'pass' })}>Pass</button>
+          <button
+            className="primary"
+            disabled={myTurn && !chopOnly ? selected.length === 0 : !canChop || (!myTurn && !outOfTurnChop)}
+            onClick={() => void act({ type: 'play', cards: selected })}
+          >
+            {chopOnly || outOfTurnChop ? 'Chop' : 'Play'}
+          </button>
+        </>
+      )}
+    />
   );
 }
