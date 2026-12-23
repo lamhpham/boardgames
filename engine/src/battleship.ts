@@ -1,5 +1,6 @@
+import type { Card } from './cards';
 import { Duel, type DuelResult } from './duel';
-import { field, RuleError, type Chance, type Table } from './table';
+import { field, RuleError, type Chance, type Settings, type Table } from './table';
 
 export const SEA_SIZE = 10;
 export const PLACING_SECONDS = 60;
@@ -80,9 +81,15 @@ export class BattleshipTable extends Duel<'sunk'> implements Table<BattleshipVie
   private fleets: Record<string, Ship[]> = {};
   private ready: string[] = [];
   private shots: Shot[] = [];
+  private shootAgain?: boolean;
 
   constructor(private readonly chance: Chance) {
     super();
+  }
+
+  start(ids: string[], _deck?: Card[], settings?: Pick<Settings, 'shootAgain'>) {
+    this.shootAgain = settings?.shootAgain;
+    super.start(ids);
   }
 
   get stepSeconds() {
@@ -167,7 +174,6 @@ export class BattleshipTable extends Duel<'sunk'> implements Table<BattleshipVie
     const hit = this.fleets[other].some((ship) => shipSquares(ship).includes(square));
     this.shots.push({ by: id, square, hit });
     if (this.fleets[other].every((ship) => isSunk(ship, this.shotsOf(id)))) this.finish(id, 'sunk');
-    // A hit gives another turn.
-    else this.setTurn(hit ? id : other);
+    else this.setTurn(hit && this.shootAgain ? id : other);
   }
 }

@@ -48,6 +48,15 @@ export function SettingsFields({ game, settings, disabled, onChange }: Props) {
           {RESPONSE_SECONDS.map((seconds) => <option key={seconds} value={String(seconds)}>{secondsText(seconds)}</option>)}
         </select>
       </label>
+      {settings.shootAgain !== undefined && (
+        <label>
+          After a hit
+          <select aria-disabled={disabled} value={String(settings.shootAgain)} onChange={(e) => onChange({ ...settings, shootAgain: e.target.value === 'true' })}>
+            <option value="true">Shoot again</option>
+            <option value="false">Turn passes</option>
+          </select>
+        </label>
+      )}
     </>
   );
 }

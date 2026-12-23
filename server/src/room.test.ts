@@ -811,6 +811,46 @@ test.each([['host', 'a'], ['other', 'b']] as const)('with the choice %s, that Pl
   expect(battleship(shooting({ first }))).toMatchObject({ placing: false, turn: id });
 });
 
+test('who goes first is drawn again for every Battleship round', () => {
+  const draws = [1, 0, 0, 1];
+  // Everything but a draw between two is about placing the Fleets.
+  const room = roomForTwo({}, (limit) => (limit === 2 ? draws.shift()! : 0), 'battleship');
+  for (const first of ['b', 'a', 'a', 'b']) {
+    room.start('a');
+    ['a', 'b'].forEach((id) => room.act(id, { type: 'ready' }));
+    expect(battleship(room).turn).toBe(first);
+    room.act('a', { type: 'giveUp' });
+  }
+});
+
+test('with "shoot again" off, a hit passes the turn and restarts the clock, and so does a random Shot', () => {
+  const room = shooting({ shootAgain: false });
+  jest.advanceTimersByTime(9000);
+  room.act('a', { type: 'fire', square: squareOf(room, 'b', true) });
+  expect(room.view('b')).toMatchObject({ msLeft: 20_000, table: { turn: 'b', shots: [{ hit: true }] } });
+  jest.advanceTimersByTime(20_000);
+  // The first free square, where the fixed chance has put a ship too.
+  expect(room.view('b')).toMatchObject({ msLeft: 20_000, table: { turn: 'a', shots: [{ by: 'a' }, { by: 'b', hit: true }] } });
+});
+
+test('the host changes the Battleship settings between rounds, for the next round and without restarting the wait', () => {
+  const room = shooting();
+  const changed = { ...room.view('a').settings, first: 'other' as const, shootAgain: false };
+  expect(() => room.changeSettings('a', changed, [])).toThrow('while a match or round is being played');
+  room.act('a', { type: 'fire', square: squareOf(room, 'b', true) });
+  expect(battleship(room).turn).toBe('a');
+  room.act('b', { type: 'giveUp' });
+  jest.advanceTimersByTime(5000);
+  expect(() => room.changeSettings('b', changed, [])).toThrow('Only the host');
+  room.changeSettings('a', changed, []);
+  for (const id of ['a', 'b']) expect(room.view(id)).toMatchObject({ settings: changed, msLeft: 10_000, players: [{ id: 'a' }, { id: 'b', ready: true }] });
+  jest.advanceTimersByTime(10_000);
+  ['a', 'b'].forEach((id) => room.act(id, { type: 'ready' }));
+  expect(battleship(room)).toMatchObject({ round: 2, turn: 'b' });
+  room.act('b', { type: 'fire', square: squareOf(room, 'a', true) });
+  expect(battleship(room)).toMatchObject({ turn: 'a', shots: [{ by: 'b', hit: true }] });
+});
+
 test('the clock restarts after every Shot, a hit too, and running out of time fires one at random', () => {
   const room = shooting({ responseSeconds: 10 });
   jest.advanceTimersByTime(9000);

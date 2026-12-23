@@ -12,9 +12,9 @@ const TOUCHING = fleetWith(ship('destroyer', 2, 'D6'));
 
 const random = (limit: number) => Math.floor(Math.random() * limit);
 
-function started(chance = random) {
+function started(chance = random, shootAgain = true) {
   const table = new BattleshipTable(chance);
-  table.start(['a', 'b']);
+  table.start(['a', 'b'], [], { shootAgain });
   const arrange = (id: string, fleet: unknown) => table.act(id, { type: 'arrange', fleet });
   const ready = (id: string) => table.act(id, { type: 'ready' });
   return { table, arrange, ready, view: (id = 'a') => table.view(id), own: (id: string) => table.view(id).fleets[id] };
@@ -169,7 +169,7 @@ test('leaving gives the Round to who stays, and the next one starts with new Fle
   ready('a');
   table.leave('b');
   expect(view()).toMatchObject({ playing: false, placing: false, result: { winner: 'a', reason: 'left' }, points: { a: 1 } });
-  table.start(['c', 'a']);
+  table.start(['c', 'a'], [], { shootAgain: true });
   expect(view()).toMatchObject({ playing: true, placing: true, round: 2, result: null, seats: [{ id: 'c', ready: false }, { id: 'a', ready: false }], points: { a: 1, c: 0 } });
   expect(own('a')).not.toEqual(VALID);
   expect(Object.keys(view().fleets)).toEqual(['a']);
@@ -196,8 +196,8 @@ test('before the result nothing about the other Fleet is in the view, and after 
 });
 
 /** Both Fleets are placed, and a shoots first. Without another Fleet, b has the valid one above. */
-function shooting(fleet = VALID, chance = random) {
-  const game = started(chance);
+function shooting(fleet = VALID, chance = random, shootAgain = true) {
+  const game = started(chance, shootAgain);
   game.arrange('a', VALID);
   game.arrange('b', fleet);
   ['a', 'b'].forEach(game.ready);
@@ -221,6 +221,44 @@ test('whoever goes first shoots first, a hit gives another turn, a miss passes i
     expect(steps).not.toContain(table.step);
     steps.push(table.step);
   }
+});
+
+test('with "shoot again" off, every Shot passes the turn, also a hit, a sunk ship and a random one, and the last ship still ends the Round', () => {
+  let draw = random;
+  const { table, view, fire } = shooting(VALID, (limit) => draw(limit), false);
+  const { step } = table;
+  fire('a', 'A9');
+  expect(view()).toMatchObject({ turn: 'b', shots: [{ by: 'a', hit: true }] });
+  expect(table.step).not.toBe(step);
+  fire('b', 'J10');
+  fire('a', 'B9');
+  expect(view()).toMatchObject({ turn: 'b', fleets: { b: [{ id: 'destroyer' }] } });
+  // The first free square is a hit for both.
+  draw = () => 0;
+  table.timeout();
+  expect(view()).toMatchObject({ turn: 'a' });
+  table.timeout();
+  expect(view()).toMatchObject({ turn: 'b' });
+  expect(view().shots.slice(-2)).toEqual([{ by: 'b', square: sq('A1'), hit: true }, { by: 'a', square: sq('A1'), hit: true }]);
+  // Every square but the ships and J10, which is taken.
+  const misses = Array.from({ length: 100 }, (_, square) => square).filter((square) => square !== sq('J10') && !ALL_SHIPS.map(sq).includes(square));
+  for (const name of ALL_SHIPS.slice(1, -2)) {
+    table.act('b', { type: 'fire', square: misses.pop() });
+    fire('a', name);
+  }
+  expect(view()).toMatchObject({ playing: false, result: { winner: 'a', reason: 'sunk' } });
+});
+
+test('"shoot again" can differ from Round to Round', () => {
+  const { table, view, ready, fire } = shooting(VALID, random, false);
+  fire('a', 'A1');
+  expect(view().turn).toBe('b');
+  table.act('b', { type: 'giveUp' });
+  table.start(['a', 'b'], [], { shootAgain: true });
+  table.act('b', { type: 'arrange', fleet: VALID });
+  ['a', 'b'].forEach(ready);
+  fire('a', 'A1');
+  expect(view().turn).toBe('a');
 });
 
 test('a Shot before both are ready, out of turn, off the grid or at a square already shot is refused and changes nothing', () => {
@@ -276,7 +314,7 @@ test('the Round ends as soon as a Fleet is sunk, with 1 Point for who sank it, a
     expect(view(id).shots).toHaveLength(18);
   }
   expect(() => fire('b', 'J1')).toThrow('You are not in this round.');
-  table.start(['b', 'a']);
+  table.start(['b', 'a'], [], { shootAgain: true });
   expect(view()).toMatchObject({ placing: true, turn: null, shots: [], points: { a: 0, b: 1 } });
 });
 
@@ -318,9 +356,9 @@ test('when time runs out, a random Shot at a free square follows the same rules'
   expect(view()).toMatchObject({ playing: false, result: { winner: 'a', reason: 'sunk' }, points: { a: 1 } });
 });
 
-test.each(['chosen', 'automatic'])('random Rounds with %s Shots always end with a sunk Fleet', (kind) => {
+test.each([['chosen', true], ['automatic', true], ['chosen', false], ['automatic', false]] as const)('random Rounds with %s Shots and "shoot again" %s always end with a sunk Fleet', (kind, shootAgain) => {
   for (let round = 0; round < 50; round++) {
-    const { table, view, ready } = started();
+    const { table, view, ready } = started(random, shootAgain);
     if (kind === 'chosen') ['a', 'b'].forEach(ready);
     const free: Record<string, number[]> = { a: [], b: [] };
     for (const id of ['a', 'b']) free[id] = Array.from({ length: 100 }, (_, i) => i).sort(() => Math.random() - 0.5);

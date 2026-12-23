@@ -368,6 +368,33 @@ test('the host chooses who goes first in Tic-tac-toe, both see it, and a missing
   expect(cards.state.room!.settings).toEqual({ maxPlayers: 6, responseSeconds: 20 });
 });
 
+test('the host chooses the settings of a Battleship room, both see them, and missing or invalid ones are refused', async () => {
+  const [host, friend] = [await player(), await player()];
+  const settings = { maxPlayers: 2, responseSeconds: 20, first: 'random', shootAgain: true };
+  expect(choice('battleship')).toEqual({ game: 'battleship', ...settings });
+  const wrong: [object, string][] = [
+    ...[undefined, null, 'guest'].map((first): [object, string] => [{ first }, 'Choose who goes first: random, the host or the other player.']),
+    ...[undefined, null, 'true', 1].map((shootAgain): [object, string] => [{ shootAgain }, 'Choose whether a hit lets a player shoot again.']),
+  ];
+  for (const [part, refusal] of wrong) expect(await host.send('create', { ...choice('battleship'), ...part })).toBe(refusal);
+  expect(host.state.room).toBeNull();
+  expect(await host.send('create', { ...choice('battleship'), shootAgain: false })).toBeNull();
+  expect(await friend.send('join', host.state.room!.code)).toBeNull();
+
+  for (const [part, refusal] of wrong) expect(await host.send('settings', { ...settings, ...part })).toBe(refusal);
+  expect(await friend.send('settings', settings)).toBe('Only the host can change the settings.');
+  for (const { state } of [host, friend]) expect(state.room!.settings).toEqual({ ...settings, shootAgain: false });
+
+  expect(await host.send('settings', { ...settings, first: 'other' })).toBeNull();
+  // Answered after the change was broadcast, so the friend has it too.
+  await friend.send('ready', true);
+  expect(friend.state.room!.settings).toEqual({ ...settings, first: 'other' });
+
+  const other = await player();
+  expect(await other.send('create', { ...choice('tictactoe'), shootAgain: true })).toBeNull();
+  expect(other.state.room!.settings).toEqual({ maxPlayers: 2, responseSeconds: 20, first: 'random' });
+});
+
 test('a Tic-tac-toe room is for exactly two', async () => {
   const a = await player();
   for (const maxPlayers of [undefined, 1, 3, 4]) {
