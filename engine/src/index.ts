@@ -2,7 +2,7 @@ import { BattleshipTable, isSunk, PLACING_SECONDS, SEA_SIZE, shipSquares, touchi
 import { BlackjackTable, type BlackjackResult, type BlackjackView } from './blackjack';
 import { PokerTable, type PokerView } from './poker';
 import type { DuelResult } from './duel';
-import type { Chance, RESPONSE_SECONDS, Table } from './table';
+import type { Chance, Settings, Table } from './table';
 import { BOARD_SIZE, TicTacToeTable, type Mark, type TicTacToeView } from './ticTacToe';
 import { isFourPairChop, TienLenTable, type TienLenView } from './tienLen';
 
@@ -37,23 +37,11 @@ export const GAMES: Record<GameId, GameInfo> = {
 /** For exactly two Players: the Host chooses who goes first instead of a maximum. */
 export const isForTwo = (game: GameId) => GAMES[game].seats === 2;
 
-/** Who goes first in a Game for two. "other" is the Player who is not the Host. */
-export const FIRST_CHOICES = ['random', 'host', 'other'] as const;
-export type First = (typeof FIRST_CHOICES)[number];
-
-/** What the Host chooses for a Room. The optional ones exist only in the Games that need them. */
-export interface Settings {
-  maxPlayers: number;
-  /** For each turn and each Blackjack bet. null is no limit. */
-  responseSeconds: (typeof RESPONSE_SECONDS)[number];
-  /** Only in a Game for two. Random is drawn again for every Round. */
-  first?: First;
-}
-
 export const defaultSettings = (game: GameId): Settings => ({
   maxPlayers: GAMES[game].seats,
   responseSeconds: 20,
   ...(isForTwo(game) && { first: 'random' }),
+  ...(game === 'battleship' && { shootAgain: true }),
 });
 
 /** A late arrival's request to play in a Blackjack match. */

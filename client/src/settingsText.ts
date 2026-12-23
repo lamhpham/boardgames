@@ -6,7 +6,9 @@ export const secondsText = (seconds: Settings['responseSeconds']) => (seconds ==
 export const firstText = (first: First, isHost: boolean) =>
   first === 'random' ? 'random' : (first === 'host') === isHost ? 'you' : isHost ? 'the other player' : 'the host';
 
-export function settingsText({ game, you, hostId, settings: { maxPlayers, responseSeconds, first } }: RoomView) {
+export function settingsText({ game, you, hostId, settings: { maxPlayers, responseSeconds, first, shootAgain } }: RoomView) {
   const size = isForTwo(game) ? 'For two players' : `Up to ${maxPlayers} ${maxPlayers === 1 ? 'player' : 'players'}`;
-  return `${size}. Response time: ${secondsText(responseSeconds).toLowerCase()}.` + (first ? ` Who goes first: ${firstText(first, you === hostId)}.` : '');
+  return `${size}. Response time: ${secondsText(responseSeconds).toLowerCase()}.`
+    + (first ? ` Who goes first: ${firstText(first, you === hostId)}.` : '')
+    + (shootAgain === undefined ? '' : ` After a hit: ${shootAgain ? 'shoot again' : 'the turn passes'}.`);
 }

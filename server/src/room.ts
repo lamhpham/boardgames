@@ -38,6 +38,11 @@ export function parseSettings(game: GameId, payload: unknown): Settings {
     if (!first) throw new RuleError('Choose who goes first: random, the host or the other player.');
     settings.first = first;
   }
+  if (game === 'battleship') {
+    const shootAgain = field(payload, 'shootAgain');
+    if (typeof shootAgain !== 'boolean') throw new RuleError('Choose whether a hit lets a player shoot again.');
+    settings.shootAgain = shootAgain;
+  }
   return settings;
 }
 
@@ -215,7 +220,7 @@ export class Room {
       // Like everyone else in the match, they need not say it again for the next one.
       player.ready = true;
     }
-    this.table.start(this.order(), shuffledDeck());
+    this.table.start(this.order(), shuffledDeck(), this.settings);
     this.hasStarted = true;
     this.changed();
   }
