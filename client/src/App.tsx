@@ -36,7 +36,8 @@ export function App() {
       if (view) {
         if (code && code.toUpperCase() !== view.code) setError(`You still have a seat in room ${view.code}. Leave it, then open the invite link again.`);
         setPath('/r/' + view.code);
-        setRoom({ ...view, deadline: view.msLeft === null ? null : Date.now() + view.msLeft });
+        const receivedAt = Date.now();
+        setRoom({ ...view, receivedAt, deadline: view.msLeft === null ? null : receivedAt + view.msLeft });
         return;
       }
       if (code && (await run('join', code)) === null) return;

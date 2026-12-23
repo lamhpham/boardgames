@@ -4,6 +4,7 @@ import type { Run } from './App';
 import { Avatar } from './Avatar';
 import { Blackjack, noteOf } from './Blackjack';
 import { Cards } from './Card';
+import { LateArrivals } from './LateArrivals';
 import { Poker } from './Poker';
 import { Rules } from './Rules';
 import { SettingsFields } from './SettingsFields';
@@ -49,6 +50,7 @@ export function Room({ room, run, leave }: { room: LiveRoom; run: Run; leave: ()
 
   return (
     <main className="room" aria-label={GAMES[room.game].name}>
+      {room.requests.length > 0 && <LateArrivals room={room} nameOf={nameOf} run={run} />}
       {table?.game === 'tienlen' && table.playing ? <TienLen {...props} table={table} /> : table?.game === 'poker' && table.matchActive ? (
         <Poker {...props} table={table} nextRound={nextRound} />
       ) : table?.game === 'blackjack' && table.matchActive ? (

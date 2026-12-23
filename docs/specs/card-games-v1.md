@@ -66,7 +66,7 @@ The Host also chooses the maximum number of Players and the response time when c
 37. As a Player, I want the Match to end when one Player has Chips left, with no limit on the number of Rounds, so that we play as long as we like.
 38. As a Player, I want the dealer to win when the last Players run out of Chips in the same Round, so that the result is clear.
 
-One Player can also play a Match alone, until they run out of Chips and the dealer wins. Stories for this are in https://github.com/lamhpham/boardgames/issues/22.
+One Player can also play a Match alone, until they run out of Chips and the dealer wins. A late arrival can play from the next Round when the Host accepts them. Stories for this are in https://github.com/lamhpham/boardgames/issues/22.
 
 ### Poker
 
@@ -99,12 +99,14 @@ One Player can also play a Match alone, until they run out of Chips and the deal
     act(id: string, action: unknown): void;
     timeout(): void;                // plays the safe automatic move
     leave(id: string): void;
+    canAdd?(id: string): boolean;   // only Blackjack: may this person join the active match
+    add?(id: string): void;         // seats them for the next round
     view(viewer: string): View;     // only what this viewer may see
   }
   ```
 
 - **The server decides everything.** Clients send intentions, and each Player receives only their own view. The server shuffles with a cryptographic random source.
-- **Client messages:** create, join, leave, ready, settings, start and act. Create carries the Game and the Room settings, and settings carries both new values. Each is answered with an error message or nothing. The server sends an identity on connection and a full Room view after every change.
+- **Client messages:** create, join, leave, ready, settings, start, answer and act. Create carries the Game and the Room settings, settings carries both new values, and answer carries a late arrival's id and whether the Host accepts. Each is answered with an error message or nothing. The server sends an identity on connection and a full Room view after every change.
 - **Identity:** the browser keeps a secret token, which it makes itself or, where it cannot, gets from the server. The public id and random name are derived from it, so the server stores no accounts.
 - **Room settings:** maximum Players, from the Game's minimum (1 for Blackjack, 2 for the others) to its limit, and response time, which is 10, 20 or 30 seconds or no limit. The defaults are the Game's limit and 20 seconds. The Host chooses them when creating the Room and can change them while no Match is active and no Round is being played. In Tien Len that includes the wait between Rounds, and the wait carries on. A change keeps everyone's readiness, and the maximum cannot go below the number of seated Players. The server checks the values and that the sender is the Host, and the Room view shows them to everyone.
 - **Clock:** the response time covers each turn and each Blackjack bet. With no limit no turn clock runs, and a connected Player is waited for however long it takes. A lost seat is still freed after 30 seconds, and the next Round is still dealt after 15 seconds. Automatic moves are: pass, or the lowest card when leading (Tien Len); the minimum bet, then stand (Blackjack); check, or else fold (Poker).
@@ -114,6 +116,7 @@ One Player can also play a Match alone, until they run out of Chips and the deal
 - **Tien Len instant win:** each other Player pays the winner the last-place amount. The source rules do not cover this.
 - **Tien Len late chop:** before a trick that four pairs in a row could beat closes, each passed Player with at least 8 cards who has not passed on that exact top play gets one turn to chop or pass, unless the play leaves one Player in the Round, which ends it at once. It depends only on public facts, so the pause does not reveal a bomb.
 - **Blackjack ending:** a Match is solo while only one Player has ever played in it, and goes on until that Player runs out of Chips or leaves. Any other Match ends when one Player has Chips left, and that Player wins. If nobody has Chips left, the dealer wins.
+- **Blackjack late arrivals:** joining during a Match opens a request, unless that person already played in the Match. The Host has 10 seconds to accept or refuse, kept by the server for each request, and no answer is a refusal. An accepted Player gets 1,000 Chips at the next deal without having to be ready. Others watch until the Match ends, or leave and join again to ask once more. A request passes to a new Host, and ends when the late arrival leaves or the Match ends. In Poker a late arrival waits for the Match to end.
 - **Blackjack doubling:** the 100-Chip limit applies to the opening bet, so doubling may reach 200.
 - **State is in memory.** There is no database, a restart ends live games, and the app must run as one instance.
 - **Stack:** TypeScript, Node, Socket.IO, React, Vite and Jest. TypeScript stays on 6.0 until the lint tools support 7.

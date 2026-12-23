@@ -4,7 +4,8 @@ import { Avatar } from './Avatar';
 import { Cards } from './Card';
 import { Chips } from './Chips';
 
-export type LiveRoom = RoomView & { deadline: number | null };
+/** Times left count from receivedAt, on this device's clock. */
+export type LiveRoom = RoomView & { deadline: number | null; receivedAt: number };
 
 export interface SeatInfo {
   id: string;
@@ -24,6 +25,12 @@ export interface SeatInfo {
 
 // In Tien Len, "out" also covers players who finished the round, and they did play.
 export const isInPlay = (table: TableView, id: string) => table.seats.some((s) => s.id === id && !('left' in s ? s.left : s.out));
+
+const REQUEST_TEXT = {
+  open: 'Waiting for the host to let you play.',
+  accepted: 'The host let you in. You play from the next round.',
+  refused: 'The host did not let you in. To ask again, leave and join once more.',
+};
 
 export function useSecondsLeft(deadline: number, total: number) {
   const [now, setNow] = useState(Date.now);
@@ -68,6 +75,7 @@ export function Table({ room, table, seats, nameOf, status, middle, hand, bar, m
   const watching = room.players.filter((p) => !isInPlay(table, p.id));
   const me = watching.find((p) => p.id === you);
   const span = table.game === 'tienlen' ? 'round' : 'match';
+  const nextPlay = me && (me.ready || you === hostId ? `You play in the next ${span}.` : `To play in the next ${span}, press “I’m ready” when this one ends.`);
   return (
     <>
       <div className={'felt table' + (seats.some((s) => s.bet !== undefined) ? ' staked' : '')}>
@@ -98,7 +106,7 @@ export function Table({ room, table, seats, nameOf, status, middle, hand, bar, m
               const marks = [p.id === hostId && 'Host', !p.connected && 'reconnecting'].filter(Boolean).join(', ');
               return (p.id === you ? 'you' : p.name) + (marks && ` (${marks})`);
             }).join(', ')}.
-            {me && (me.ready || you === hostId ? ` You play in the next ${span}.` : ` To play in the next ${span}, press “I’m ready” when this one ends.`)}
+            {me && <span role="status"> {room.request && REQUEST_TEXT[room.request]} {(!room.request || room.request === 'refused') && nextPlay}</span>}
           </p>
         )}
         <p className="status" aria-live="polite">{status}</p>

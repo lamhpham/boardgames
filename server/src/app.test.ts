@@ -163,6 +163,22 @@ test('the host changes the settings and everyone gets them at once, but nobody e
   for (const { state } of [host, friend]) expect(state.room!.settings).toEqual({ maxPlayers: 3, responseSeconds: null });
 });
 
+test('the host lets a late arrival into a Blackjack match, and nobody else may answer', async () => {
+  const [host, friend] = [await player(), await player()];
+  expect(await host.send('create', choice('blackjack'))).toBeNull();
+  expect(await host.send('start')).toBeNull();
+  expect(await friend.send('join', host.state.room!.code)).toBeNull();
+  const { id } = friend.me;
+  expect(await friend.send('answer', { id, accept: true })).toBe('Only the host can answer.');
+  for (const payload of [undefined, null, 'x', { id: 5, accept: true }]) expect(await host.send('answer', payload)).toBe('This request is no longer open.');
+  expect(host.state.room!.requests).toEqual([{ id, msLeft: expect.any(Number) }]);
+  expect(friend.state.room).toMatchObject({ request: 'open', requests: [] });
+  expect(await host.send('answer', { id, accept: true })).toBeNull();
+  // Answered after the acceptance was broadcast, so the friend has it too.
+  await friend.send('ready', false);
+  expect(friend.state.room!.request).toBe('accepted');
+});
+
 test('missing or invalid settings are refused with a message, and no room is made', async () => {
   const a = await player();
   const tienlen = { game: 'tienlen', maxPlayers: 4, responseSeconds: 20 };

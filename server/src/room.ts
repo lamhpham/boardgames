@@ -1,5 +1,5 @@
 import { randomInt } from 'node:crypto';
-import { DEAL_SECONDS, DECK, field, GAMES, RESPONSE_SECONDS, RuleError, type GameId, type RoomView, type Settings, type Table, type TableView } from '@cards/engine';
+import { DEAL_SECONDS, DECK, field, GAMES, REQUEST_SECONDS, RESPONSE_SECONDS, RuleError, type GameId, type RequestState, type RoomView, type Settings, type Table, type TableView } from '@cards/engine';
 
 export const RECONNECT_MS = 30_000;
 
@@ -9,6 +9,8 @@ interface Player {
   ready: boolean;
   /** Set while disconnected: frees the seat when it fires. */
   expiry: NodeJS.Timeout | null;
+  /** Set for a late arrival who asked to play in the active match. */
+  request: { state: RequestState; deadline: number; timer: NodeJS.Timeout } | null;
 }
 
 function shuffledDeck() {
@@ -57,7 +59,9 @@ export class Room {
 
   join(id: string, name: string) {
     if (this.players.length >= this.settings.maxPlayers) throw new RuleError('This room is full.');
-    this.players.push({ id, name, ready: false, expiry: null });
+    const player: Player = { id, name, ready: false, expiry: null, request: null };
+    this.players.push(player);
+    if (this.table.canAdd?.(id)) this.openRequest(player);
     this.hostId ||= id;
     this.changed();
   }
@@ -78,6 +82,7 @@ export class Room {
   leave(id: string) {
     const player = this.find(id);
     if (player.expiry) clearTimeout(player.expiry);
+    this.endRequest(player);
     this.players.splice(this.players.indexOf(player), 1);
     this.table.leave(id);
     if (this.hostId === id) this.hostId = (this.players.find((p) => !p.expiry) ?? this.players[0])?.id ?? '';
@@ -105,6 +110,15 @@ export class Room {
     this.deal();
   }
 
+  answer(id: string, playerId: unknown, accept: boolean) {
+    if (id !== this.hostId) throw new RuleError('Only the host can answer.');
+    const request = this.players.find((p) => p.id === playerId)?.request;
+    if (request?.state !== 'open') throw new RuleError('This request is no longer open.');
+    clearTimeout(request.timer);
+    request.state = accept ? 'accepted' : 'refused';
+    this.changed();
+  }
+
   act(id: string, action: unknown) {
     this.table.act(id, action);
     this.changed();
@@ -118,6 +132,10 @@ export class Room {
       hostId: this.hostId,
       settings: this.settings,
       players: this.players.map((p) => ({ id: p.id, name: p.name, ready: p.ready, connected: !p.expiry })),
+      requests: this.players.flatMap(({ id: from, request }) =>
+        id === this.hostId && request?.state === 'open' ? [{ id: from, msLeft: Math.max(0, request.deadline - Date.now()) }] : [],
+      ),
+      request: this.players.find((p) => p.id === id)?.request?.state ?? null,
       startBlocked: this.startBlocked(),
       msLeft: this.timer ? Math.max(0, this.deadline - Date.now()) : null,
       table: this.hasStarted ? this.table.view(id) : null,
@@ -143,13 +161,34 @@ export class Room {
     return this.hasStarted && this.players.length > 0 && (this.table.matchActive || !GAMES[this.game].hasMatches);
   }
 
+  private openRequest(player: Player) {
+    const timer = setTimeout(() => {
+      player.request!.state = 'refused';
+      this.changed();
+    }, REQUEST_SECONDS * 1000);
+    player.request = { state: 'open', deadline: Date.now() + REQUEST_SECONDS * 1000, timer };
+  }
+
+  private endRequest(player: Player) {
+    clearTimeout(player.request?.timer);
+    player.request = null;
+  }
+
   private deal() {
+    for (const player of this.players) {
+      if (player.request?.state !== 'accepted') continue;
+      this.table.add?.(player.id);
+      this.endRequest(player);
+      // Like everyone else in the match, they need not say it again for the next one.
+      player.ready = true;
+    }
     this.table.start(this.players.map((p) => p.id), shuffledDeck());
     this.hasStarted = true;
     this.changed();
   }
 
   private changed() {
+    if (!this.table.matchActive) this.players.forEach((p) => this.endRequest(p));
     if (this.table.step !== this.step || !this.players.length) {
       this.step = this.table.step;
       this.stopClock();

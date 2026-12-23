@@ -93,3 +93,26 @@ test('when only one player stays, they win and keep their open bet', () => {
   expect(table.view('b')).toMatchObject({ playing: false, matchActive: false, final: { kind: 'player', winner: 'b' } });
   expect(table.view('b').seats[1].chips).toBe(1000);
 });
+
+test('a player added to a solo match gets 1,000 chips at the next deal, and makes it a normal match', () => {
+  const table = new BlackjackTable();
+  playRound(table, '10♠ 9♠ 10♥ 8♥', { a: 100 });
+  expect(table.canAdd('b')).toBe(true);
+  table.add('b');
+  playRound(table, '10♠ 9♠ 10♣ 9♣ 10♥ 9♥', { a: 100, b: 100 });
+  expect(table.view('b')).toMatchObject({ round: 2, matchActive: true, seats: [{ id: 'a', chips: 1100 }, { id: 'b', chips: 1000 }] });
+  table.leave('b');
+  expect(table.view('a')).toMatchObject({ matchActive: false, final: { kind: 'player', winner: 'a' } });
+});
+
+test('nobody is added during a round, without a match, or twice in one match', () => {
+  const table = new BlackjackTable();
+  expect(() => table.add('a')).toThrow('cannot join');
+  table.start(['a', 'b', 'c'], [...DECK]);
+  table.leave('c');
+  expect(() => table.add('d')).toThrow('cannot join');
+  while (table.playing) table.timeout();
+  expect([table.canAdd('b'), table.canAdd('c'), table.canAdd('d')]).toEqual([false, false, true]);
+  expect(() => table.add('c')).toThrow('cannot join');
+  expect(table.view('c').seats.map((s) => s.id)).toEqual(['a', 'b', 'c']);
+});

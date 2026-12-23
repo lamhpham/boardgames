@@ -46,6 +46,8 @@ interface Seat {
   result: { outcome: Outcome; net: number } | null;
 }
 
+const newSeat = (): Seat => ({ chips: START_CHIPS, bet: 0, cards: [], done: false, out: false, result: null });
+
 /** How a match ended. */
 export type BlackjackResult = { kind: 'player'; winner: string } | { kind: 'draw' } | { kind: 'dealer' };
 
@@ -86,9 +88,7 @@ export class BlackjackTable implements Table<BlackjackView> {
       this.matchActive = true;
       this.final = null;
       this.round = 0;
-      this.seats = new Map(
-        ids.map((id) => [id, { chips: START_CHIPS, bet: 0, cards: [], done: false, out: false, result: null }]),
-      );
+      this.seats = new Map(ids.map((id) => [id, newSeat()]));
     }
     this.round++;
     this.deck = [...deck];
@@ -147,6 +147,16 @@ export class BlackjackTable implements Table<BlackjackView> {
       this.endRound();
     } else if (this.phase === 'betting') this.dealWhenReady();
     else if (this.turn === id) this.nextTurn();
+  }
+
+  /** Seats stay when players leave, so nobody gets new chips by coming back. */
+  canAdd(id: string) {
+    return this.matchActive && !this.seats.has(id);
+  }
+
+  add(id: string) {
+    if (this.playing || !this.canAdd(id)) throw new RuleError('This player cannot join the match now.');
+    this.seats.set(id, newSeat());
   }
 
   view(viewer: string): BlackjackView {
