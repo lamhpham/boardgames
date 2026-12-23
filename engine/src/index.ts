@@ -30,6 +30,10 @@ export const defaultSettings = (game: GameId): Settings => ({ maxPlayers: GAMES[
 /** A late arrival's request to play in a Blackjack match. */
 export type RequestState = 'open' | 'accepted' | 'refused';
 
+/** Who a maximum leaves no seat for: the newest arrivals, but never the Host. Players are in order of arrival. */
+export const playersOver = <P extends { id: string }>(players: P[], hostId: string, maxPlayers: number) =>
+  players.filter((p) => p.id !== hostId).slice(maxPlayers - 1);
+
 /** Everything the server tells one player about their room. */
 export interface RoomView {
   code: string;

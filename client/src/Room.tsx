@@ -1,5 +1,5 @@
 import { useRef, useState, type ReactNode } from 'react';
-import { GAMES, type BlackjackResult, type Card, type RoomView } from '@cards/engine';
+import { GAMES, playersOver, type BlackjackResult, type Card, type RoomView, type Settings } from '@cards/engine';
 import type { Run } from './App';
 import { Avatar } from './Avatar';
 import { Blackjack, noteOf } from './Blackjack';
@@ -162,6 +162,13 @@ function RoomPanel({ room, run, nameOf }: { room: RoomView; run: Run; nameOf: (i
   const hint = room.startBlocked
     ?? (you === hostId ? 'Everyone is ready.' : room.msLeft === null ? `Waiting for ${hostName} to deal.` : `${hostName} can deal sooner.`);
 
+  function changeSettings(settings: Settings) {
+    const leaving = playersOver(room.players, hostId, settings.maxPlayers);
+    // Cancelling needs nothing more: React puts the select back to the room's value.
+    if (leaving.length && !confirm(`Lower the maximum to ${settings.maxPlayers}? This removes ${leaving.map((p) => p.name).join(', ')} from the room.`)) return;
+    void run('settings', { ...settings, removed: leaving.map((p) => p.id) });
+  }
+
   async function invite() {
     // Desktop browsers can have a share menu too, but there a copied link is quicker.
     if (navigator.share && matchMedia('(pointer: coarse)').matches) {
@@ -187,7 +194,7 @@ function RoomPanel({ room, run, nameOf }: { room: RoomView; run: Run; nameOf: (i
       <header><h1>{title}{you !== hostId && <small>{settingsText(room.settings)}</small>}</h1><span>{room.players.length} of {maxPlayers}</span></header>
       {you === hostId && (
         <div className="settings">
-          <SettingsFields game={room.game} settings={room.settings} onChange={(settings) => void run('settings', settings)} />
+          <SettingsFields game={room.game} settings={room.settings} onChange={changeSettings} />
         </div>
       )}
       <ul>
