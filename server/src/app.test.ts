@@ -78,6 +78,15 @@ test('joining the room you already sit in works from a second tab, without a sec
   expect(await tab.send('join', other.state.room!.code)).toBe('Leave your current room first.');
 });
 
+test('a silent disconnection is noticed within 15 seconds, and never before 10', async () => {
+  const { socket } = await player();
+  // A second connection, because the limits are only announced while it opens.
+  socket.disconnect().connect();
+  const limits = await new Promise<{ pingInterval: number; pingTimeout: number }>((done) => socket.io.engine.once('handshake', done));
+  expect(limits.pingInterval + limits.pingTimeout).toBeLessThanOrEqual(15_000);
+  expect(limits.pingTimeout).toBeGreaterThanOrEqual(10_000);
+});
+
 test('closing the app disconnects every player, even with a stalled connection', async () => {
   const players = [await player(), await player()];
   const dropped = Promise.all(players.map((p) => new Promise((done) => p.socket.once('disconnect', done))));

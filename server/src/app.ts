@@ -10,6 +10,10 @@ import { Room } from './room';
 const CODE_LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const MAX_ROOMS = 1000;
 const CLOSE_MS = 3000;
+/** Together, the longest a lost connection goes unnoticed. */
+const PING_INTERVAL_MS = 4000;
+/** A Player may be silent for 10 seconds. The extra second leaves room for a slow reply. */
+const PING_TIMEOUT_MS = 11_000;
 
 /** Rooms live only in this process, so the app must run as a single instance. */
 export function createApp() {
@@ -22,7 +26,7 @@ export function createApp() {
       res.end('Not found. Run "npm run build" first.');
     }),
   );
-  const io = new Server(http, { maxHttpBufferSize: 10_000 });
+  const io = new Server(http, { maxHttpBufferSize: 10_000, pingInterval: PING_INTERVAL_MS, pingTimeout: PING_TIMEOUT_MS });
 
   function publish(room: Room) {
     if (room.players.length === 0) rooms.delete(room.code);
