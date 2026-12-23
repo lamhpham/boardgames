@@ -27,6 +27,10 @@ export interface Settings {
 
 export const defaultSettings = (game: GameId): Settings => ({ maxPlayers: GAMES[game].seats, responseSeconds: 20 });
 
+/** Who a maximum leaves no seat for: the newest arrivals, but never the Host. Players are in order of arrival. */
+export const playersOver = <P extends { id: string }>(players: P[], hostId: string, maxPlayers: number) =>
+  players.filter((p) => p.id !== hostId).slice(maxPlayers - 1);
+
 /** Everything the server tells one player about their room. */
 export interface RoomView {
   code: string;

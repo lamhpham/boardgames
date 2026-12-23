@@ -1,5 +1,5 @@
 import { randomInt } from 'node:crypto';
-import { DEAL_SECONDS, DECK, field, GAMES, RESPONSE_SECONDS, RuleError, type GameId, type RoomView, type Settings, type Table, type TableView } from '@cards/engine';
+import { DEAL_SECONDS, DECK, field, GAMES, playersOver, RESPONSE_SECONDS, RuleError, type GameId, type RoomView, type Settings, type Table, type TableView } from '@cards/engine';
 
 export const RECONNECT_MS = 30_000;
 
@@ -76,10 +76,7 @@ export class Room {
   }
 
   leave(id: string) {
-    const player = this.find(id);
-    if (player.expiry) clearTimeout(player.expiry);
-    this.players.splice(this.players.indexOf(player), 1);
-    this.table.leave(id);
+    this.unseat(this.find(id));
     if (this.hostId === id) this.hostId = (this.players.find((p) => !p.expiry) ?? this.players[0])?.id ?? '';
     this.changed();
   }
@@ -89,13 +86,19 @@ export class Room {
     this.changed();
   }
 
-  changeSettings(id: string, settings: Settings) {
+  /** Returns who had to go. The host must have named exactly them, because someone may join or leave while the host confirms. */
+  changeSettings(id: string, settings: Settings, named: unknown[] = []): string[] {
     if (id !== this.hostId) throw new RuleError('Only the host can change the settings.');
     if (this.table.playing || this.table.matchActive) throw new RuleError('The settings cannot change while a match or round is being played.');
-    const seated = this.players.length;
-    if (settings.maxPlayers < seated) throw new RuleError(`${seated} players are seated, so the maximum cannot be ${settings.maxPlayers}.`);
+    const removed = playersOver(this.players, this.hostId, settings.maxPlayers);
+    if (removed.length !== named.length || !removed.every((p) => named.includes(p.id))) {
+      throw new RuleError('The players in the room have changed. Choose the maximum again.');
+    }
+    // All at once: a change after each one could deal a round to a player who is about to go.
+    removed.forEach((p) => this.unseat(p));
     this.settings = settings;
     this.changed();
+    return removed.map((p) => p.id);
   }
 
   start(id: string) {
@@ -135,6 +138,12 @@ export class Room {
     const player = this.players.find((p) => p.id === id);
     if (!player) throw new RuleError('You are not in this room.');
     return player;
+  }
+
+  private unseat(player: Player) {
+    if (player.expiry) clearTimeout(player.expiry);
+    this.players.splice(this.players.indexOf(player), 1);
+    this.table.leave(player.id);
   }
 
   private startBlocked(): string | null {

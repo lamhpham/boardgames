@@ -14,7 +14,7 @@ const INTRO: Record<GameId, { cards: string; text: string }> = {
 
 const playersText = ({ minPlayers, seats }: (typeof GAMES)[GameId]) => `${minPlayers} to ${seats} players`;
 
-export function Landing({ run }: { run: Run }) {
+export function Landing({ run, removal }: { run: Run; removal: string | null }) {
   const [code, setCode] = useState('');
   const [problem, setProblem] = useState<string | null>(null);
   const [game, setGame] = useState<GameId>('tienlen');
@@ -23,6 +23,7 @@ export function Landing({ run }: { run: Run }) {
   return (
     <main className="landing">
       <h1>Play party games with friends</h1>
+      {removal && <p className="problem" role="alert">{removal}</p>}
       <form
         className="join"
         onSubmit={(e) => {
