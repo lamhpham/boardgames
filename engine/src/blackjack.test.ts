@@ -117,6 +117,45 @@ test('nobody is added during a round, without a match, or twice in one match', (
   expect(table.view('c').seats.map((s) => s.id)).toEqual(['a', 'b', 'c']);
 });
 
+/** a has this many chips left after losing every round, and b has not lost any. */
+function matchWithChips(chips: number) {
+  const table = new BlackjackTable();
+  for (let left = 1000; left > chips; left -= 100) playRound(table, '10♠ 7♠ 10♣ 9♣ 10♥ 9♥', { a: 100, b: 100 });
+  return table;
+}
+
+/** a doubles to 25 and is over 21. Then it is b's turn, with 11. */
+function bustTheFirst(table: BlackjackTable, amount: number) {
+  table.start(['a', 'b'], deckFor('10♠ 5♠ 5♣ 6♣ 10♥ 9♥ K♠ 2♦'));
+  table.act('a', bet(amount));
+  table.act('b', bet(100));
+  table.act('a', { type: 'double' });
+}
+
+test('the host ends a match while acting: a hand over 21 has lost its doubled bet, and the other bet goes back', () => {
+  const table = new BlackjackTable();
+  bustTheFirst(table, 50);
+  table.endMatch();
+  expect(chipsOf(table)).toEqual([900, 1000]);
+  expect(table.view('a')).toMatchObject({
+    final: { kind: 'player', winner: 'b', endedByHost: true }, seats: [{ total: 25, bet: 0, result: { outcome: 'lose', net: -100 } }, { bet: 0, result: null }],
+  });
+});
+
+test('a player left alone wins, but a hand over 21 has lost its bet', () => {
+  const table = new BlackjackTable();
+  bustTheFirst(table, 100);
+  table.leave('b');
+  expect(table.view('a')).toMatchObject({ matchActive: false, final: { kind: 'player', winner: 'a' }, seats: [{ chips: 800 }, { chips: 0 }] });
+});
+
+test('the dealer wins when the only player left has lost their last chips', () => {
+  const table = matchWithChips(200);
+  bustTheFirst(table, 100);
+  table.leave('b');
+  expect(table.view('a')).toMatchObject({ matchActive: false, final: { kind: 'dealer', endedByHost: false }, seats: [{ chips: 0, out: true }, { chips: 0 }] });
+});
+
 /** Two hands of 11 and 19, against a dealer who holds 17. */
 const DOUBLE_DEAL = '5♠ 6♠ K♠ 9♠ 10♥ 7♥ 10♦';
 const chipsOf = (table: BlackjackTable) => table.view('a').seats.map((s) => s.chips);

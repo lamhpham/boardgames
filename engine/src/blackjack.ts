@@ -138,11 +138,12 @@ export class BlackjackTable implements Table<BlackjackView> {
     seat.out = true;
     seat.chips = 0;
     seat.bet = 0;
-    const rest = this.active();
-    if (rest.length <= 1) {
-      // The last player standing wins now, so an unfinished bet goes back.
+    if (this.active().length <= 1) {
+      // The last player standing wins now, unless a hand over 21 took their last chips.
       this.returnBets();
-      this.finish(rest.length ? { kind: 'player', winner: rest[0][0] } : { kind: 'none' });
+      const [last] = this.active();
+      if (last) this.finish({ kind: 'player', winner: last[0] });
+      else this.finish({ kind: this.solo() ? 'none' : 'dealer' });
     } else if (this.phase === 'betting') this.dealWhenReady();
     else if (this.turn === id) this.nextTurn();
   }
@@ -250,21 +251,25 @@ export class BlackjackTable implements Table<BlackjackView> {
   }
 
   private payOut() {
-    for (const [, seat] of this.active()) {
-      const { outcome, payout } = settle(seat.cards, this.dealer, seat.bet);
-      seat.chips += payout;
-      seat.result = { outcome, net: payout - seat.bet };
-      seat.out = seat.chips === 0;
-    }
+    for (const [, seat] of this.active()) this.pay(seat);
     const rest = this.active();
     if (rest.length > 1 || (rest.length === 1 && this.solo())) this.endRound();
     else this.finish(rest.length ? { kind: 'player', winner: rest[0][0] } : { kind: 'dealer' });
   }
 
-  /** Undoes the bets of an unfinished round. Between rounds they are already settled. */
+  private pay(seat: Seat) {
+    const { outcome, payout } = settle(seat.cards, this.dealer, seat.bet);
+    seat.chips += payout;
+    seat.result = { outcome, net: payout - seat.bet };
+    seat.out = seat.chips === 0;
+  }
+
+  /** Undoes the undecided bets of an unfinished round. Between rounds they are already settled. */
   private returnBets() {
     for (const [, seat] of this.active()) {
-      if (this.playing) seat.chips += seat.bet;
+      // A hand over 21 has already lost.
+      if (this.playing && handTotal(seat.cards) > 21) this.pay(seat);
+      else if (this.playing) seat.chips += seat.bet;
       seat.bet = 0;
     }
   }
