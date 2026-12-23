@@ -1,7 +1,8 @@
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
-import { seatsAfter, TURN_SECONDS, type RoomView, type TableView } from '@cards/engine';
+import { DEAL_SECONDS, seatsAfter, TURN_SECONDS, type Card, type RoomView, type TableView } from '@cards/engine';
 import { Avatar } from './Avatar';
 import { CardRow } from './Card';
+import { Chips } from './Chips';
 
 export type LiveRoom = RoomView & { deadline: number | null };
 
@@ -11,6 +12,12 @@ export interface SeatInfo {
   note: string;
   /** How many cards the seat holds face down. */
   cards: number;
+  /** Cards beside another player's name, null when face down. */
+  open?: (Card | null)[];
+  /** Drawn beside the viewer's own seat. */
+  chips?: number;
+  bet?: number;
+  dealer?: boolean;
   active: boolean;
   dim: boolean;
 }
@@ -109,10 +116,14 @@ function Seat({ seat, name, picture, mine, host, away, spot, deadline }: SeatPro
       <div className="plate">
         <Avatar name={picture} />
         <span className="who"><b>{name}</b><small>{seat.info}</small>{note && <small className="state">{note}</small>}</span>
+        {!mine && seat.open && seat.open.length > 0 && <span className="open"><CardRow cards={seat.open} /></span>}
         {host && <span className="star" role="img" aria-label="Host" title="Host">★</span>}
         {seat.cards > 0 && <span className="count" role="img" aria-label={seat.cards + (seat.cards === 1 ? ' card left' : ' cards left')}>{seat.cards}</span>}
+        {seat.dealer && <span className="dealer" role="img" aria-label="Dealer button" title="Dealer button">D</span>}
         {seat.active && deadline !== null && <TimeLeft deadline={deadline} />}
+        {mine && !!seat.chips && <Chips amount={seat.chips} />}
       </div>
+      {!!seat.bet && <span className="bet" role="img" aria-label={'Bet ' + seat.bet}><Chips amount={seat.bet} /><b>{seat.bet}</b></span>}
     </li>
   );
 }
@@ -120,4 +131,15 @@ function Seat({ seat, name, picture, mine, host, away, spot, deadline }: SeatPro
 function TimeLeft({ deadline }: { deadline: number }) {
   const seconds = Math.ceil(useSecondsLeft(deadline, TURN_SECONDS));
   return <b className={'time' + (seconds <= 5 ? ' late' : '')} role="timer" aria-label={seconds + ' seconds left'}>{seconds}</b>;
+}
+
+/** The bar between the rounds of a match. */
+export function NextRound({ deadline, deal }: { deadline: number; deal: (() => void) | null }) {
+  const seconds = Math.ceil(useSecondsLeft(deadline, DEAL_SECONDS));
+  return (
+    <>
+      <span className="next" role="timer">Next round in {seconds}</span>
+      {deal && <button className="primary" onClick={deal}>Deal now</button>}
+    </>
+  );
 }
