@@ -142,7 +142,7 @@ export class TienLenTable implements Table<TienLenView> {
     this.round++;
     this.playing = true;
     this.order = [...ids];
-    this.hands = new Map(ids.map((id, i) => [id, deck.slice(i * 13, i * 13 + 13).sort((a, b) => a - b)]));
+    this.hands = new Map(ids.map((id, i) => [id, deck.slice(i * 13, i * 13 + 13)]));
     this.delta = new Map(ids.map((id) => [id, 0]));
     ids.forEach((id) => this.points.set(id, this.points.get(id) ?? 0));
     [this.passed, this.declined, this.hasPlayed, this.out, this.chopped].forEach((s) => s.clear());
@@ -158,9 +158,9 @@ export class TienLenTable implements Table<TienLenView> {
     if (this.lastWinner && ids.includes(this.lastWinner)) {
       this.setTurn(this.lastWinner);
     } else {
-      const lowest = Math.min(...ids.map((id) => this.hand(id)[0]));
+      const lowest = Math.min(...ids.flatMap((id) => this.hand(id)));
       this.mustPlay = lowest;
-      this.setTurn(ids.find((id) => this.hand(id)[0] === lowest)!);
+      this.setTurn(ids.find((id) => this.hand(id).includes(lowest))!);
     }
   }
 
@@ -175,7 +175,7 @@ export class TienLenTable implements Table<TienLenView> {
   timeout() {
     if (!this.playing || !this.turn) return;
     if (this.trick) this.pass(this.turn);
-    else this.play(this.turn, [this.hand(this.turn)[0]]);
+    else this.play(this.turn, [Math.min(...this.hand(this.turn))]);
   }
 
   leave(id: string) {
@@ -356,7 +356,7 @@ export class TienLenTable implements Table<TienLenView> {
       place: i + 1,
       delta: this.delta.get(id)!,
       note: [notes.get(id) ?? (this.leavers.includes(id) && 'Left'), this.chopped.has(id) && 'Was chopped'].filter(Boolean).join(', '),
-      cards: this.hand(id),
+      cards: [...this.hand(id)].sort((a, b) => a - b),
     }));
     this.lastWinner = ranking[0];
     this.playing = false;

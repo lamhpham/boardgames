@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import type { TableView } from '@cards/engine';
+import { load, save } from './storage';
 
-const isMuted = () => localStorage.getItem('muted') === 'yes';
+const isMuted = () => load('muted') === 'yes';
 
 let audio: AudioContext | undefined;
 // Browsers allow sound only after a click or key press, and iPhones only if the audio starts inside one.
@@ -57,7 +58,7 @@ export function useTurnSignal(table: TableView | null, you: string) {
   }, [turn]);
 
   const toggleMuted = () => {
-    localStorage.setItem('muted', muted ? 'no' : 'yes');
+    save('muted', muted ? 'no' : 'yes');
     setMuted(!muted);
   };
   return { muted, toggleMuted };
