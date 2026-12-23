@@ -1,3 +1,4 @@
+import type { CSSProperties } from 'react';
 import { isRed, RANKS, rankOf, SUITS, suitOf, type Card as CardId } from '@cards/engine';
 
 const COURT: Record<string, string> = { J: '♞', Q: '♛', K: '♚' };
@@ -26,4 +27,27 @@ export function Card({ card, onClick, selected }: { card: CardId | null; onClick
 
 export function Cards({ cards }: { cards: (CardId | null)[] }) {
   return <span className="cards">{cards.map((card, i) => <Card key={card ?? 'back' + i} card={card} />)}</span>;
+}
+
+/** Cards on one line, overlapping as much as the width needs. */
+export function CardRow({ cards }: { cards: (CardId | null)[] }) {
+  return (
+    <span className="spread" style={{ '--n': cards.length } as CSSProperties}>
+      {cards.map((card, i) => <Card key={card ?? 'back' + i} card={card} />)}
+    </span>
+  );
+}
+
+/** The viewer's Hand. With onToggle its cards can be selected. */
+export function Fan({ cards, selected = [], onToggle }: { cards: CardId[]; selected?: CardId[]; onToggle?: (card: CardId) => void }) {
+  const middle = (cards.length - 1) / 2;
+  return (
+    <div className="fan spread" role="group" aria-label="Your hand" style={{ '--n': cards.length } as CSSProperties}>
+      {cards.map((card, i) => (
+        <span key={card} style={{ rotate: (i - middle) * 1.5 + 'deg', translate: `0 ${(i - middle) ** 2 * 0.045}rem` }}>
+          <Card card={card} selected={selected.includes(card)} onClick={onToggle && (() => onToggle(card))} />
+        </span>
+      ))}
+    </div>
+  );
 }
