@@ -1,10 +1,10 @@
-import { defaultSettings, type BlackjackView, type GameId, type Settings } from '@cards/engine';
+import { defaultSettings, type BlackjackView, type Chance, type GameId, type Settings, type TicTacToeView } from '@cards/engine';
 import { RECONNECT_MS, Room } from './room';
 
 beforeEach(() => jest.useFakeTimers());
 afterEach(() => jest.useRealTimers());
 
-const GAME_IDS = ['tienlen', 'blackjack', 'poker'] as const;
+const GAME_IDS = ['tienlen', 'blackjack', 'poker', 'tictactoe'] as const;
 /** The default response time. */
 const TURN_MS = 20_000;
 
@@ -618,4 +618,92 @@ test('an eliminated host can still end the match', () => {
   expect(seatOfHost().matchActive).toBe(true);
   room.endMatch('a');
   expect(seatOfHost()).toMatchObject({ matchActive: false, final: { endedByHost: true } });
+});
+
+/** A Tic-tac-toe Room of a, the host, and b. Draws 0 when the host goes first, and 1 when b does. */
+function roomForTwo(settings: Partial<Settings> = {}, chance: Chance = () => 0) {
+  const room = new Room('ABCDEF', 'tictactoe', { ...defaultSettings('tictactoe'), ...settings }, () => {}, chance);
+  ['a', 'b'].forEach((id) => room.join(id, id));
+  room.setReady('b', true);
+  return room;
+}
+const ticTacToe = (room: Room) => room.view('').table as TicTacToeView;
+
+test('who goes first is drawn again for every Tic-tac-toe round', () => {
+  const draws = [1, 0, 0, 1];
+  const room = roomForTwo({}, (limit) => {
+    expect(limit).toBe(2);
+    return draws.shift()!;
+  });
+  for (const first of ['b', 'a', 'a', 'b']) {
+    room.start('a');
+    expect(ticTacToe(room)).toMatchObject({ turn: first, seats: [{ id: first, mark: 'X' }, { mark: 'O' }] });
+    room.act('a', { type: 'giveUp' });
+  }
+});
+
+test('the order of a card game stays the order of arrival', () => {
+  const room = new Room('ABCDEF', 'poker', defaultSettings('poker'), () => {}, () => 1);
+  ['a', 'b'].forEach((id) => room.join(id, id));
+  room.setReady('b', true);
+  room.start('a');
+  expect(room.view('a').table!.seats.map((s) => s.id)).toEqual(['a', 'b']);
+});
+
+test('a third person cannot join a Tic-tac-toe room', () => {
+  const room = roomForTwo();
+  expect(() => room.join('c', 'c')).toThrow('This room is full.');
+});
+
+test('the clock restarts for every mark, and running out of time loses the round', () => {
+  const room = roomForTwo();
+  room.start('a');
+  jest.advanceTimersByTime(19_000);
+  room.act('a', { type: 'place', square: 0 });
+  expect(room.view('a').msLeft).toBe(20_000);
+  jest.advanceTimersByTime(20_000);
+  expect(ticTacToe(room)).toMatchObject({ playing: false, result: { winner: 'a', reason: 'time' }, points: { a: 1, b: 0 } });
+});
+
+test('the next Tic-tac-toe round starts after 15 seconds, or sooner by the host', () => {
+  const room = roomForTwo({ responseSeconds: null });
+  room.start('a');
+  room.act('b', { type: 'giveUp' });
+  expect(room.view('b').msLeft).toBe(15_000);
+  jest.advanceTimersByTime(14_999);
+  expect(ticTacToe(room)).toMatchObject({ playing: false, round: 1 });
+  jest.advanceTimersByTime(1);
+  expect(ticTacToe(room)).toMatchObject({ playing: true, round: 2, points: { a: 1, b: 0 } });
+  room.act('b', { type: 'giveUp' });
+  expect(() => room.start('b')).toThrow('Only the host');
+  room.start('a');
+  expect(ticTacToe(room)).toMatchObject({ playing: true, round: 3, points: { a: 2, b: 0 } });
+});
+
+test('30 seconds without a connection loses the round, and coming back sooner does not', () => {
+  const room = roomForTwo({ responseSeconds: null });
+  room.start('a');
+  room.act('a', { type: 'place', square: 7 });
+  const before = ticTacToe(room);
+  room.disconnected('b');
+  jest.advanceTimersByTime(29_999);
+  room.reconnected('b');
+  jest.advanceTimersByTime(60_000);
+  expect(ticTacToe(room)).toEqual(before);
+  room.disconnected('b');
+  jest.advanceTimersByTime(30_000);
+  expect(ticTacToe(room)).toMatchObject({ playing: false, result: { winner: 'a', reason: 'left' }, points: { a: 1 } });
+});
+
+test('who stays keeps the room and the points, and a new second player starts at none and must be ready first', () => {
+  const room = roomForTwo();
+  room.start('a');
+  room.leave('a');
+  expect(room.view('b')).toMatchObject({ hostId: 'b', startBlocked: 'Waiting for one more player.', table: { result: { winner: 'b', reason: 'left' }, points: { b: 1 } } });
+  jest.advanceTimersByTime(60_000);
+  room.join('c', 'c');
+  expect(ticTacToe(room)).toMatchObject({ playing: false, round: 1 });
+  expect(() => room.start('b')).toThrow('Waiting for c to be ready.');
+  room.setReady('c', true);
+  expect(ticTacToe(room)).toMatchObject({ playing: true, round: 2, points: { b: 1, c: 0 } });
 });

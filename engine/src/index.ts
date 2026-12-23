@@ -1,22 +1,39 @@
 import { BlackjackTable, type BlackjackResult, type BlackjackView } from './blackjack';
 import { PokerTable, type PokerView } from './poker';
-import type { RESPONSE_SECONDS, Table } from './table';
+import type { DuelResult } from './duel';
+import type { Chance, RESPONSE_SECONDS, Table } from './table';
+import { BOARD_SIZE, TicTacToeTable, type Mark, type TicTacToeView } from './ticTacToe';
 import { isFourPairChop, TienLenTable, type TienLenView } from './tienLen';
 
 export * from './cards';
 export * from './table';
-export { isFourPairChop };
-export type { BlackjackResult, BlackjackView, PokerView, TienLenView };
+export { BOARD_SIZE, isFourPairChop };
+export type { BlackjackResult, BlackjackView, DuelResult, Mark, PokerView, TicTacToeView, TienLenView };
 
-export type TableView = TienLenView | BlackjackView | PokerView;
+export type CardTableView = TienLenView | BlackjackView | PokerView;
+export type TableView = CardTableView | TicTacToeView;
 
-/** Without matches, rounds simply go on while the room is open. A Room seats between minPlayers and seats. */
-export const GAMES = {
-  tienlen: { name: 'Tien Len', minPlayers: 2, seats: 4, hasMatches: false, create: (): Table<TableView> => new TienLenTable() },
-  blackjack: { name: 'Blackjack', minPlayers: 1, seats: 6, hasMatches: true, create: (): Table<TableView> => new BlackjackTable() },
-  poker: { name: 'Poker', minPlayers: 2, seats: 6, hasMatches: true, create: (): Table<TableView> => new PokerTable() },
+export type GameId = 'tienlen' | 'blackjack' | 'poker' | 'tictactoe';
+
+interface GameInfo {
+  name: string;
+  /** A Room seats between minPlayers and seats. */
+  minPlayers: number;
+  seats: number;
+  /** Without matches, rounds simply go on while the room is open. */
+  hasMatches: boolean;
+  create: (chance: Chance) => Table<TableView>;
+}
+
+export const GAMES: Record<GameId, GameInfo> = {
+  tienlen: { name: 'Tien Len', minPlayers: 2, seats: 4, hasMatches: false, create: () => new TienLenTable() },
+  blackjack: { name: 'Blackjack', minPlayers: 1, seats: 6, hasMatches: true, create: () => new BlackjackTable() },
+  poker: { name: 'Poker', minPlayers: 2, seats: 6, hasMatches: true, create: () => new PokerTable() },
+  tictactoe: { name: 'Tic-tac-toe', minPlayers: 2, seats: 2, hasMatches: false, create: () => new TicTacToeTable() },
 };
-export type GameId = keyof typeof GAMES;
+
+/** For exactly two Players: nobody chooses a maximum, and the Room draws who goes first. */
+export const isForTwo = (game: GameId) => GAMES[game].seats === 2;
 
 /** What the Host chooses for a Room. */
 export interface Settings {

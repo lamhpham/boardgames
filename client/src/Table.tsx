@@ -1,5 +1,5 @@
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
-import { DEAL_SECONDS, seatsAfter, type Card, type RoomView, type TableView } from '@cards/engine';
+import { DEAL_SECONDS, seatsAfter, type Card, type CardTableView, type RoomView } from '@cards/engine';
 import { Avatar } from './Avatar';
 import { Cards } from './Card';
 import { Chips } from './Chips';
@@ -24,7 +24,7 @@ export interface SeatInfo {
 }
 
 // In Tien Len, "out" also covers players who finished the round, and they did play.
-export const isInPlay = (table: TableView, id: string) => table.seats.some((s) => s.id === id && !('left' in s ? s.left : s.out));
+export const isInPlay = (table: CardTableView, id: string) => table.seats.some((s) => s.id === id && !('left' in s ? s.left : s.out));
 
 const REQUEST_TEXT = {
   open: 'Waiting for the host to let you play.',
@@ -56,7 +56,7 @@ export function seatSpot(ids: string[], you: string, id: string): CSSProperties 
 
 interface Props {
   room: LiveRoom;
-  table: TableView;
+  table: CardTableView;
   seats: SeatInfo[];
   nameOf: (id: string) => string;
   /** One line about what happens now. */
@@ -150,18 +150,18 @@ function Seat({ seat, name, picture, mine, bottom, host, away, spot, deadline, r
   );
 }
 
-function TimeLeft({ deadline, total }: { deadline: number; total: number }) {
+export function TimeLeft({ deadline, total }: { deadline: number; total: number }) {
   const seconds = Math.ceil(useSecondsLeft(deadline, total));
   return <b className={'time' + (seconds <= 5 ? ' late' : '')} role="timer" aria-label={seconds + ' seconds left'}>{seconds}</b>;
 }
 
-/** The bar between the rounds of a match. */
-export function NextRound({ deadline, deal }: { deadline: number; deal: (() => void) | null }) {
+/** The bar between rounds. */
+export function NextRound({ deadline, deal, label = 'Deal now' }: { deadline: number; deal: (() => void) | null; label?: string }) {
   const seconds = Math.ceil(useSecondsLeft(deadline, DEAL_SECONDS));
   return (
     <>
       <span className="next" role="timer">Next round in {seconds}</span>
-      {deal && <button className="primary" onClick={deal}>Deal now</button>}
+      {deal && <button className="primary" onClick={deal}>{label}</button>}
     </>
   );
 }

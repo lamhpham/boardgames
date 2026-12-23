@@ -1,5 +1,5 @@
 import { useRef, useState, type ReactNode } from 'react';
-import { GAMES, playersOver, type BlackjackResult, type Card, type RoomView, type Settings } from '@cards/engine';
+import { GAMES, isForTwo, playersOver, type BlackjackResult, type Card, type RoomView, type Settings } from '@cards/engine';
 import type { Run } from './App';
 import { Avatar } from './Avatar';
 import { Blackjack, noteOf } from './Blackjack';
@@ -11,6 +11,7 @@ import { Rules } from './Rules';
 import { SettingsFields } from './SettingsFields';
 import { settingsText } from './settingsText';
 import { NextRound, type LiveRoom } from './Table';
+import { TicTacToe } from './TicTacToe';
 import { TienLen } from './TienLen';
 import { useTurnSignal } from './turnSignal';
 
@@ -28,18 +29,22 @@ export interface MatchProps<View> extends TableProps<View> {
   nextRound: ReactNode;
 }
 
-type Asking = 'leave' | 'endMatch' | { maxPlayers: number };
+type Asking = 'leave' | 'giveUp' | 'endMatch' | { maxPlayers: number };
 
 export function Room({ room, run, leave }: { room: LiveRoom; run: Run; leave: () => void }) {
   const { table, you, hostId } = room;
   const [asking, setAsking] = useState<Asking | null>(null);
   const [changing, setChanging] = useState(false);
+  /** The round after which the Room panel was opened over the result. */
+  const [panelAfter, setPanelAfter] = useState<number | null>(null);
   const rules = useRef<HTMLDialogElement>(null);
   const { muted, toggleMuted } = useTurnSignal(table, you);
   const nameOf = (id: string) => room.players.find((p) => p.id === id)?.name ?? 'Player who left';
   const underWay = table !== null && (table.playing || ('matchActive' in table && table.matchActive));
   // Spectators, eliminated players and those who have finished their hand have nothing left to lose.
-  const canLose = underWay && table.seats.some((s) => s.id === you && !s.out);
+  const canLose = underWay && table.seats.some((s) => s.id === you && !('out' in s && s.out));
+  const forTwo = isForTwo(room.game);
+  const canGiveUp = canLose && forTwo;
   const canEnd = table?.game === 'blackjack' && table.matchActive && you === hostId;
 
   async function sendSettings(settings: Settings) {
@@ -59,6 +64,11 @@ export function Room({ room, run, leave }: { room: LiveRoom; run: Run; leave: ()
   /** Made from the current view, so an open question never shows old facts. null once it no longer applies. */
   function questionFor(what: Asking): Question | null {
     if (what === 'leave') return canLose ? { text: 'Leave now? You lose your seat and this counts as a loss.', yes: 'Leave', onYes: leave } : null;
+    if (what === 'giveUp') {
+      if (!canGiveUp) return null;
+      const other = room.players.find((p) => p.id !== you)!;
+      return { text: `Give up this round? ${other.name} gets the point.`, yes: 'Give up', onYes: () => void run('act', { type: 'giveUp' }) };
+    }
     if (what === 'endMatch') {
       if (!canEnd) return null;
       return {
@@ -80,11 +90,17 @@ export function Room({ room, run, leave }: { room: LiveRoom; run: Run; leave: ()
   // Forgotten, or it would come back in the next match.
   if (asking && !question) setAsking(null);
 
+  // For two, the result stays in view on the board, unless something keeps the next round from starting.
+  const canOpenPanel = forTwo && table !== null && !table.playing && room.startBlocked === null;
+  const panelOpen = !table?.playing && (!canOpenPanel || panelAfter === table.round);
+
   const bar = (
     <>
       <button onClick={() => (canLose ? setAsking('leave') : leave())}>Leave</button>
       <button onClick={() => rules.current?.showModal()}>Rules</button>
       <button aria-label="Mute sound" aria-pressed={muted} title={muted ? 'Sound is off' : 'Sound is on'} onClick={toggleMuted}>{muted ? '🔇' : '🔊'}</button>
+      {canGiveUp && <button onClick={() => setAsking('giveUp')}>Give up</button>}
+      {canOpenPanel && <button aria-expanded={panelOpen} onClick={() => setPanelAfter(panelOpen ? null : table.round)}>Room</button>}
       {canEnd && <button onClick={() => setAsking('endMatch')}>End match</button>}
     </>
   );
@@ -97,18 +113,23 @@ export function Room({ room, run, leave }: { room: LiveRoom; run: Run; leave: ()
     act: (action: unknown) => run('act', action),
     bar,
   };
-  const nextRound = room.deadline !== null && <NextRound deadline={room.deadline} deal={you === hostId ? () => void run('start') : null} />;
+  const nextRound = room.deadline !== null && (
+    <NextRound deadline={room.deadline} deal={you === hostId && !(forTwo && panelOpen) ? () => void run('start') : null} label={forTwo ? 'Start now' : undefined} />
+  );
+  const panel = <RoomPanel room={room} run={run} nameOf={nameOf} changing={changing} changeSettings={changeSettings} />;
 
   return (
     <main className="room" aria-label={GAMES[room.game].name}>
       {lateArrivals}
-      {table?.game === 'tienlen' && table.playing ? <TienLen {...props} table={table} /> : table?.game === 'poker' && table.matchActive ? (
+      {room.game === 'tictactoe' ? (
+        <TicTacToe {...props} table={table?.game === 'tictactoe' ? table : null} panel={panelOpen ? panel : null} nextRound={nextRound} />
+      ) : table?.game === 'tienlen' && table.playing ? <TienLen {...props} table={table} /> : table?.game === 'poker' && table.matchActive ? (
         <Poker {...props} table={table} nextRound={nextRound} />
       ) : table?.game === 'blackjack' && table.matchActive ? (
         <Blackjack {...props} table={table} nextRound={nextRound} />
       ) : (
         <>
-          <div className="felt"><RoomPanel room={room} run={run} nameOf={nameOf} changing={changing} changeSettings={changeSettings} /></div>
+          <div className="felt">{panel}</div>
           <footer className="dock">
             {bar}
             {room.deadline !== null && <div className="moves"><NextRound deadline={room.deadline} deal={null} /></div>}
@@ -116,7 +137,7 @@ export function Room({ room, run, leave }: { room: LiveRoom; run: Run; leave: ()
         </>
       )}
       <dialog ref={rules} aria-label="Rules">
-        <p>{settingsText(room.settings)}</p>
+        <p>{settingsText(room.game, room.settings)}</p>
         <Rules game={room.game} />
         <form method="dialog"><button className="primary">Close rules</button></form>
         {lateArrivals}
@@ -210,10 +231,12 @@ function RoomPanel({ room, run, nameOf, changing, changeSettings }: RoomPanelPro
   const [showLink, setShowLink] = useState(false);
   const { table, you, hostId } = room;
   const { name, hasMatches } = GAMES[room.game];
+  const forTwo = isForTwo(room.game);
+  const deal = forTwo ? 'start' : 'deal';
   const { maxPlayers } = room.settings;
   const me = room.players.find((p) => p.id === you)!;
   const hostName = room.players.find((p) => p.id === hostId)?.name;
-  const [firstStart, laterStart] = hasMatches ? ['Start match', 'Start new match'] : ['Start round', 'Deal next round'];
+  const [firstStart, laterStart] = hasMatches ? ['Start match', 'Start new match'] : ['Start round', forTwo ? 'Start next round' : 'Deal next round'];
   const startLabel = table ? laterStart : firstStart;
   const { title = name + ' room', note, shared, rows: seated } = lastRound(table, nameOf);
   // A result can include players who left, and miss players who came during the round.
@@ -223,7 +246,7 @@ function RoomPanel({ room, run, nameOf, changing, changeSettings }: RoomPanelPro
   ];
   const link = location.origin + '/r/' + room.code;
   const hint = room.startBlocked
-    ?? (you === hostId ? 'Everyone is ready.' : room.msLeft === null ? `Waiting for ${hostName} to deal.` : `${hostName} can deal sooner.`);
+    ?? (you === hostId ? 'Everyone is ready.' : room.msLeft === null ? `Waiting for ${hostName} to ${deal}.` : `${hostName} can ${deal} sooner.`);
 
   async function invite() {
     // Desktop browsers can have a share menu too, but there a copied link is quicker.
@@ -247,7 +270,7 @@ function RoomPanel({ room, run, nameOf, changing, changeSettings }: RoomPanelPro
 
   return (
     <section className="room-panel" aria-label="Room">
-      <header><h1>{title}{note && <small>{note}</small>}{you !== hostId && <small>{settingsText(room.settings)}</small>}</h1><span>{room.players.length} of {maxPlayers}</span></header>
+      <header><h1>{title}{note && <small>{note}</small>}{you !== hostId && <small>{settingsText(room.game, room.settings)}</small>}</h1><span>{room.players.length} of {maxPlayers}</span></header>
       {you === hostId && (
         <div className="settings">
           <SettingsFields game={room.game} settings={room.settings} disabled={changing} onChange={changeSettings} />

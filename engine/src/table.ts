@@ -14,6 +14,9 @@ export const DEAL_SECONDS = 15;
 export const REQUEST_SECONDS = 10;
 export const START_CHIPS = 1000;
 
+/** Draws a whole number from 0 up to, but not including, the limit. The server's must be unpredictable. */
+export type Chance = (limit: number) => number;
+
 /** What a room needs from a game. A table lives as long as its room and does no I/O. */
 export interface Table<View = unknown> {
   /** True from the deal until the result. */

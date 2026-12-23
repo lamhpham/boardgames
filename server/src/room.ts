@@ -1,5 +1,5 @@
 import { randomInt } from 'node:crypto';
-import { DEAL_SECONDS, DECK, field, GAMES, playersOver, REQUEST_SECONDS, RESPONSE_SECONDS, RESPONSE_TEXT, RuleError, type GameId, type RequestState, type RoomView, type Settings, type Table, type TableView } from '@cards/engine';
+import { DEAL_SECONDS, DECK, field, GAMES, isForTwo, playersOver, REQUEST_SECONDS, RESPONSE_SECONDS, RESPONSE_TEXT, RuleError, type Chance, type GameId, type RequestState, type RoomView, type Settings, type Table, type TableView } from '@cards/engine';
 
 export const RECONNECT_MS = 30_000;
 
@@ -27,7 +27,7 @@ export function parseSettings(game: GameId, payload: unknown): Settings {
   const { minPlayers, seats } = GAMES[game];
   const maxPlayers = field(payload, 'maxPlayers');
   if (typeof maxPlayers !== 'number' || !Number.isInteger(maxPlayers) || maxPlayers < minPlayers || maxPlayers > seats) {
-    throw new RuleError(`Choose from ${minPlayers} to ${seats} players.`);
+    throw new RuleError(isForTwo(game) ? 'This game is for exactly 2 players.' : `Choose from ${minPlayers} to ${seats} players.`);
   }
   const wanted = field(payload, 'responseSeconds');
   const responseSeconds = RESPONSE_SECONDS.find((seconds) => seconds === wanted);
@@ -53,8 +53,10 @@ export class Room {
     private settings: Settings,
     /** Called after every change. The room is finished once it has no players. */
     private readonly onChange: (room: Room) => void,
+    /** Cryptographic, because a guessable one would give away what a table hides. Tests pass a fixed one. */
+    private readonly chance: Chance = (limit) => randomInt(limit),
   ) {
-    this.table = GAMES[game].create();
+    this.table = GAMES[game].create(chance);
   }
 
   join(id: string, name: string) {
@@ -190,6 +192,12 @@ export class Room {
     player.request = null;
   }
 
+  /** The order of arrival. A Game for two draws who goes first, again for every round. */
+  private order() {
+    const ids = this.players.map((p) => p.id);
+    return isForTwo(this.game) && this.chance(2) === 1 ? ids.reverse() : ids;
+  }
+
   private deal() {
     for (const player of this.players) {
       if (player.request?.state !== 'accepted') continue;
@@ -198,7 +206,7 @@ export class Room {
       // Like everyone else in the match, they need not say it again for the next one.
       player.ready = true;
     }
-    this.table.start(this.players.map((p) => p.id), shuffledDeck());
+    this.table.start(this.order(), shuffledDeck());
     this.hasStarted = true;
     this.changed();
   }

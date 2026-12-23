@@ -31,6 +31,15 @@
   --glow: rgb(240 180 69 / 0.6);
   --oval: rgb(244 241 232 / 0.18);
   --backdrop: rgb(0 0 0 / 0.65);
+  /* The school notebook of Tic-tac-toe. */
+  --sheet: #f7f9ff;
+  --rule: #c3cbea;
+  --margin: #ef8f9c;
+  --pen: #4a2a94;
+  --red-pen: #cf2338;
+  --pencil: #5d6085;
+  --marker: rgb(255 214 64 / 0.4);
+  --marker-strong: rgb(255 214 64 / 0.85);
   --display: 'Chakra Petch', 'Be Vietnam Pro', sans-serif;
   --card-w: 3.6rem;
   --chip-w: 1.3rem;
@@ -101,13 +110,16 @@ button:disabled, select[aria-disabled='true'] { opacity: 0.45; cursor: not-allow
 /* Keeps its line free, so the games do not move when a message appears. */
 .problem { min-height: 1.5rem; margin: 0.5rem 0 1rem; color: var(--problem); font-weight: 600; text-align: center; }
 .landing > h2 { align-self: start; margin-bottom: 1rem; font-size: 1.3rem; }
-.tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.25rem; width: 100%; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); gap: 1.25rem; width: 100%; }
 .tiles button { display: flex; flex-direction: column; align-items: center; width: 100%; padding: 0 0 1rem; background: none; box-shadow: none; }
 .tiles b { margin-top: 0.8rem; font-family: var(--display); font-size: 1.3rem; line-height: 1.2; }
 .art { --card-w: clamp(2.5rem, 7vw, 5rem); display: grid; place-items: center; width: 100%; aspect-ratio: 1.35; border-radius: 8px; background: radial-gradient(circle at 50% 35%, var(--felt-1), var(--felt-2) 75%); overflow: hidden; }
 .art .card { margin-inline: calc(var(--card-w) * -0.2); transition: transform 0.2s; }
 .art .card:first-child { transform: rotate(-12deg); }
 .art .card:last-child { transform: rotate(12deg); }
+.page { --cell: calc(var(--card-w) * 0.62); display: grid; grid-template: repeat(3, var(--cell)) / repeat(3, var(--cell)); }
+.page i { display: grid; place-items: center; }
+.art:has(.page) { background: linear-gradient(var(--rule) 1px, transparent 1px) center / calc(var(--card-w) * 0.62) calc(var(--card-w) * 0.62), linear-gradient(90deg, var(--rule) 1px, transparent 1px) center / calc(var(--card-w) * 0.62) calc(var(--card-w) * 0.62), var(--sheet); }
 @media (prefers-reduced-motion: no-preference) {
   .tiles button:hover .card:first-child { transform: rotate(-18deg) translateX(-14%); }
   .tiles button:hover .card:last-child { transform: rotate(18deg) translateX(14%); }
@@ -198,6 +210,57 @@ button:disabled, select[aria-disabled='true'] { opacity: 0.45; cursor: not-allow
 .moves input { flex: 0 1 14rem; min-width: 0; min-height: 2.75rem; margin: 0; accent-color: var(--accent); }
 .next { font-weight: 600; line-height: 1.2; }
 
+/* A box that gives its child the largest square that fits. */
+.fit { position: relative; flex: 1; display: grid; place-items: center; min-width: 0; min-height: 0; container-type: size; }
+.fit > * { grid-area: 1 / 1; }
+.fit > .squares { width: min(100cqw, 100cqh); }
+.fit > .room-panel { z-index: 3; width: min(26rem, 100% - 1rem); max-height: 100%; overflow-y: auto; color: var(--text); }
+.fit > .room-panel footer { bottom: 0; }
+
+.notebook { position: relative; flex: 1; display: grid; grid-template: auto minmax(0, 1fr) / 13rem minmax(0, 1fr); gap: 0.5rem 2rem; min-height: 0; padding: 1rem 1.5rem 1rem 0; background: var(--sheet); color: var(--pen); overflow: hidden; }
+.score { position: relative; z-index: 1; grid-row: 1 / -1; display: flex; flex-direction: column; gap: 1.5rem; margin-block: -1rem; padding: 1.5rem 1rem; border-right: 2px solid var(--margin); background: var(--sheet); }
+.score li { display: grid; grid-template-columns: minmax(0, 1fr) 2rem; align-items: center; align-content: start; gap: 0.3rem; min-height: 5.2rem; padding: 0.5rem 0.6rem; border-bottom: 2px solid transparent; color: var(--red-pen); }
+.score li.mine, .outcome { color: var(--pen); }
+.score .active { border-color: currentColor; background: color-mix(in srgb, currentColor 8%, transparent); }
+.score b { line-height: 1.2; }
+.score small { color: var(--pencil); }
+.score .mark { display: block; width: 1.8rem; }
+.score > li > :is(small, .tally) { grid-column: 1; }
+.score .time { grid-column: 2; background: none; font-size: 1.5rem; }
+.score .time.late { color: var(--red-pen); }
+.tally svg { width: 2.2rem; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
+/* A fixed height, so that a longer text never moves the board. */
+.outcome { position: relative; z-index: 1; display: grid; place-items: center; height: 2.2rem; line-height: 1.25; font-weight: 600; text-align: center; }
+.outcome span { padding: 0.1rem 0.7rem; background: var(--sheet); }
+.outcome.over { font-size: 1.15rem; }
+.outcome.lost { color: var(--red-pen); }
+.ruled { position: absolute; inset: -100vmax; --cell: calc(min(100cqw, 100cqh) / 15); background: linear-gradient(var(--rule) 1px, transparent 1px) center / var(--cell) var(--cell), linear-gradient(90deg, var(--rule) 1px, transparent 1px) center / var(--cell) var(--cell); }
+.squares { position: relative; display: grid; grid-template: repeat(15, minmax(0, 1fr)) / repeat(15, minmax(0, 1fr)); aspect-ratio: 1; outline: 2px solid var(--pen); touch-action: manipulation; }
+.squares button { display: grid; place-items: center; min-width: 0; min-height: 0; padding: 0; border-radius: 0; background: none; box-shadow: none; cursor: default; }
+.squares.live .free { cursor: crosshair; }
+.squares button:focus-visible { z-index: 2; outline-color: var(--pen); outline-offset: -2px; }
+.mark { width: 78%; rotate: var(--tilt); fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; }
+.mark.x { color: var(--pen); }
+.mark.o { color: var(--red-pen); }
+/* Your own pen is always the same one. */
+.plays-o .mark.x { color: var(--red-pen); }
+.plays-o .mark.o { color: var(--pen); }
+/* The mark that a press would place. */
+.free .mark { opacity: 0; }
+@media (hover: hover) { .free:hover .mark { opacity: 0.35; } }
+.squares .aimed { background: var(--marker); }
+.squares .aimed .mark { opacity: 0.55; }
+.squares .newest { background: var(--marker); }
+.newest path { stroke-dasharray: 1; animation: write 0.35s ease-out; }
+.newest path + path { animation-delay: 0.15s; animation-fill-mode: backwards; }
+@keyframes write { from { stroke-dashoffset: 1; } }
+.squares .winning { background: var(--marker-strong); }
+.decided button:not(.winning) .mark { opacity: 0.35; }
+.two-rows .moves { min-height: 3rem; }
+.moves .confirm-move { flex: 0 1 14rem; min-height: 3rem; }
+/* A mouse places a mark with one click, so the button would only be in the way. */
+@media (hover: hover) and (min-width: 44.01rem) { .notebook ~ .dock .confirm-move { display: none; } }
+
 dialog { padding: 1.25rem; border: 0; border-radius: 8px; background: var(--shell-2); color: var(--text); }
 .room-panel { flex: none; width: 100%; max-width: 26rem; margin: auto; border-radius: 8px; background: var(--shell); box-shadow: 0 12px 40px var(--shadow); overflow: clip; }
 .room-panel header, .room-panel li, .room-panel footer { display: flex; align-items: center; gap: 0.7rem; padding: 0.55rem 1rem; }
@@ -238,7 +301,7 @@ dialog > p + ul { margin-top: 0.7rem; }
 /* Clear of the bar at the bottom of a room. */
 .toast { bottom: 5.5rem; }
 /* At a table it would hide the Hand there. */
-.room:has(.table) ~ .toast { top: 0.75rem; bottom: auto; }
+.room:has(.table, .fit) ~ .toast { top: 0.75rem; bottom: auto; }
 .room:has(.requests) ~ .toast { top: 4.5rem; }
 .loading { padding: 3rem; }
 
@@ -250,10 +313,18 @@ dialog > p + ul { margin-top: 0.7rem; }
   .me { display: none; }
   .landing { padding-top: 2.5rem; }
   .join { margin-top: 1.5rem; }
-  .tiles { gap: 0.6rem; }
+  .tiles { grid-template-columns: repeat(3, 1fr); gap: 0.6rem; }
   .tiles b { font-size: 1rem; }
   .art { aspect-ratio: 0.95; }
   .felt { padding: 0.65rem 0.75rem; }
+  .notebook { display: flex; flex-direction: column; gap: 0.4rem; padding: 0 0.75rem 0.6rem; }
+  .score { flex-direction: row; gap: 0; margin: 0 -0.75rem; padding: 0; border: 0; border-bottom: 2px solid var(--margin); }
+  .score li { flex: 1 1 0; min-width: 0; height: 5.2rem; padding: 0.4rem 0.75rem; font-size: 0.95rem; }
+  .outcome { height: 2.9rem; }
+  .outcome.over { font-size: 1.05rem; }
+  /* Always two rows, so the board never moves. */
+  .two-rows { flex-wrap: wrap; }
+  .two-rows .moves { flex-basis: 100%; }
   .room-panel footer { bottom: -0.65rem; }
   .felt.table { --edge-x: 3.5rem; --edge-y: 3.9rem; --card-w: 3.1rem; }
   .seat:not(.own) .plate { flex-direction: column; gap: 0.1rem; width: 5.4rem; padding: 0.3rem; text-align: center; font-size: 0.75rem; }

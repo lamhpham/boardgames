@@ -308,3 +308,41 @@ test('only the host can end a match early, and only in Blackjack', async () => {
     expect(await host.send('endMatch')).toBe('No match is being played.');
   }
 });
+
+test('two players play a Tic-tac-toe round to the end, and a third is told that the room is full', async () => {
+  const [a, b, third] = [await player(), await player(), await player()];
+  expect(await a.send('create', choice('tictactoe'))).toBeNull();
+  const { code, settings } = a.state.room!;
+  expect(settings).toEqual({ maxPlayers: 2, responseSeconds: 20 });
+  expect(await b.send('join', code)).toBeNull();
+  expect(await third.send('join', code)).toBe('This room is full.');
+  await b.send('ready', true);
+  expect(await a.send('start')).toBeNull();
+
+  const table = () => {
+    const { table } = a.state.room!;
+    if (table?.game !== 'tictactoe') throw new Error('wrong game');
+    return table;
+  };
+  // Anyone may go first, because the server draws it.
+  const [x, o] = table().seats[0].id === a.me.id ? [a, b] : [b, a];
+  expect(await o.send('act', { type: 'place', square: 0 })).toBe('It is not your turn.');
+  for (const column of [0, 1, 2, 3]) {
+    expect(await x.send('act', { type: 'place', square: column })).toBeNull();
+    expect(await o.send('act', { type: 'place', square: 30 + column })).toBeNull();
+  }
+  expect(await x.send('act', { type: 'place', square: 4 })).toBeNull();
+  // Answered after the result was broadcast, so both have it.
+  await Promise.all([a.send('ready', true), b.send('ready', true)]);
+  expect(table()).toMatchObject({ playing: false, result: { winner: x.me.id, reason: 'line' }, points: { [x.me.id]: 1, [o.me.id]: 0 } });
+  expect(b.state.room!.table).toEqual(table());
+});
+
+test('a Tic-tac-toe room is for exactly two', async () => {
+  const a = await player();
+  for (const maxPlayers of [undefined, 1, 3, 4]) {
+    expect(await a.send('create', { ...choice('tictactoe'), maxPlayers })).toBe('This game is for exactly 2 players.');
+  }
+  expect(a.state.room).toBeNull();
+  expect(await a.send('create', { ...choice('tictactoe'), responseSeconds: 15 })).toMatch('Choose a response time');
+});

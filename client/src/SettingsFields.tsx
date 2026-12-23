@@ -1,4 +1,4 @@
-import { GAMES, RESPONSE_SECONDS, type GameId, type Settings } from '@cards/engine';
+import { GAMES, isForTwo, RESPONSE_SECONDS, type GameId, type Settings } from '@cards/engine';
 import { secondsText } from './settingsText';
 
 interface Props {
@@ -13,12 +13,14 @@ export function SettingsFields({ game, settings, disabled, onChange }: Props) {
   const { minPlayers, seats } = GAMES[game];
   return (
     <>
-      <label>
-        Maximum players
-        <select aria-disabled={disabled} value={settings.maxPlayers} onChange={(e) => onChange({ ...settings, maxPlayers: Number(e.target.value) })}>
-          {Array.from({ length: seats - minPlayers + 1 }, (_, i) => <option key={i}>{minPlayers + i}</option>)}
-        </select>
-      </label>
+      {!isForTwo(game) && (
+        <label>
+          Maximum players
+          <select aria-disabled={disabled} value={settings.maxPlayers} onChange={(e) => onChange({ ...settings, maxPlayers: Number(e.target.value) })}>
+            {Array.from({ length: seats - minPlayers + 1 }, (_, i) => <option key={i}>{minPlayers + i}</option>)}
+          </select>
+        </label>
+      )}
       <label>
         Response time
         <select

@@ -45,6 +45,16 @@ const RULES: Record<GameId, string[]> = {
     settingsRule('every turn', MATCH_CHANGES),
     MATCH_DEAL,
   ],
+  tictactoe: [
+    'Two players take turns to put a mark on a board of 15×15 squares. Who goes first is drawn at random for every round, and plays X.',
+    'Five or more in a row win: across, down or diagonally. It does not matter whether the ends are blocked.',
+    'If the board is full and nobody has a line, the round is a draw.',
+    'A win gives 1 point. A draw gives none.',
+    'You lose the round if your time runs out, if you give up, if you leave, or after 30 seconds without a connection.',
+    'With a mouse, click a square to place your mark. On a touch screen, tap a square to see your mark there, then tap it again or press the button below the board.',
+    `The host chooses the response time: ${RESPONSE_TEXT}. The host can change it before the first round and between rounds. With no limit, a connected player is waited for however long it takes.`,
+    'The host starts the first round. The next ones start 15 seconds after the last result, once there are two players and everyone but the host is ready. The host can start sooner.',
+  ],
 };
 
 export function Rules({ game }: { game: GameId }) {

@@ -1,6 +1,6 @@
-import type { Settings } from '@cards/engine';
+import { isForTwo, type GameId, type Settings } from '@cards/engine';
 
 export const secondsText = (seconds: Settings['responseSeconds']) => (seconds === null ? 'No limit' : seconds + ' seconds');
 
-export const settingsText = ({ maxPlayers, responseSeconds }: Settings) =>
-  `Up to ${maxPlayers} ${maxPlayers === 1 ? 'player' : 'players'}. Response time: ${secondsText(responseSeconds).toLowerCase()}.`;
+export const settingsText = (game: GameId, { maxPlayers, responseSeconds }: Settings) =>
+  `${isForTwo(game) ? 'For two players' : `Up to ${maxPlayers} ${maxPlayers === 1 ? 'player' : 'players'}`}. Response time: ${secondsText(responseSeconds).toLowerCase()}.`;
