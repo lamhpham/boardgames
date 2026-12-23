@@ -163,6 +163,67 @@ test('the host changes the settings and everyone gets them at once, but nobody e
   for (const { state } of [host, friend]) expect(state.room!.settings).toEqual({ maxPlayers: 3, responseSeconds: null });
 });
 
+const REMOVED = /^The host lowered the maximum number of players in room [A-Z2-9]{6}, and you were one of the last to arrive/;
+
+/** Two friends in the host's room, and what each is told about a removal. */
+async function hostWithFriends() {
+  const [host, first, last] = [await player(), await player(), await player()];
+  await host.send('create', choice('poker'));
+  const { code } = host.state.room!;
+  for (const friend of [first, last]) expect(await friend.send('join', code)).toBeNull();
+  return { host, first, last, code };
+}
+
+function removals(socket: Socket) {
+  const got: { code: string; reason: string }[] = [];
+  socket.on('removed', (removal, ack) => {
+    got.push(removal);
+    ack();
+  });
+  return got;
+}
+
+test('a removed player is told why and loses the room, and the others stay', async () => {
+  const { host, first, last, code } = await hostWithFriends();
+  const [firstTold, lastTold] = [removals(first.socket), removals(last.socket)];
+  const lower = { maxPlayers: 2, responseSeconds: 20 };
+  for (const removed of [undefined, 'x', [first.me.id], [last.me.id, last.me.id]]) {
+    expect(await host.send('settings', { ...lower, removed })).toMatch('The players in the room have changed');
+  }
+  expect(await host.send('settings', { ...lower, removed: [last.me.id] })).toBeNull();
+  // Answered after the removal was sent, so both have what they get.
+  expect(await last.send('ready', true)).toBe('You are not in a room.');
+  await first.send('ready', true);
+  expect(lastTold).toEqual([{ code, reason: expect.stringMatching(REMOVED) }]);
+  expect(last.state.room).toBeNull();
+  expect(firstTold).toEqual([]);
+  expect(first.state.room!.players.map((p) => p.id)).toEqual([host.me.id, first.me.id]);
+
+  // Told once: a new connection starts clean, and may join again.
+  const back = connect(`http://localhost:${(app.http.address() as AddressInfo).port}`, { auth: { token: last.me.token }, forceNew: true });
+  sockets.push(back);
+  const again = removals(back);
+  await new Promise((done) => back.once('room', done));
+  expect(again).toEqual([]);
+  expect(await host.send('settings', { ...lower, maxPlayers: 3 })).toBeNull();
+  expect(await last.send('join', code)).toBeNull();
+});
+
+test('a player removed while disconnected is told on the next connection, before the empty room', async () => {
+  const { host, last, code } = await hostWithFriends();
+  last.socket.disconnect();
+  await new Promise<void>((done) => host.socket.on('room', (r: RoomView | null) => r?.players[2]?.connected === false && done()));
+  expect(await host.send('settings', { maxPlayers: 2, responseSeconds: 20, removed: [last.me.id] })).toBeNull();
+  const order: string[] = [];
+  const told = removals(last.socket);
+  last.socket.on('removed', () => order.push('removed')).on('room', () => order.push('room'));
+  last.socket.auth = { token: last.me.token };
+  last.socket.connect();
+  await new Promise((done) => last.socket.once('room', done));
+  expect(told).toEqual([{ code, reason: expect.stringMatching(REMOVED) }]);
+  expect(order).toEqual(['removed', 'room']);
+});
+
 test('missing or invalid settings are refused with a message, and no room is made', async () => {
   const a = await player();
   const tienlen = { game: 'tienlen', maxPlayers: 4, responseSeconds: 20 };

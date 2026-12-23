@@ -10,6 +10,7 @@ import { parseSettings, Room } from './room';
 const CODE_LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const MAX_ROOMS = 1000;
 const CLOSE_MS = 3000;
+const TELL_MS = 5000;
 /** Together, the longest a lost connection goes unnoticed. */
 const PING_INTERVAL_MS = 4000;
 /** A Player may be silent for 10 seconds. The extra second leaves room for a slow reply. */
@@ -19,6 +20,8 @@ const PING_TIMEOUT_MS = 11_000;
 export function createApp() {
   const rooms = new Map<string, Room>();
   const roomOf = new Map<string, Room>();
+  /** Removals a Player's app has not confirmed: it may be offline, and would rejoin through its invite link. */
+  const untold = new Map<string, { code: string; reason: string }>();
   const serveClient = sirv(join(__dirname, '../../client/dist'), { single: true, dev: process.env.NODE_ENV !== 'production' });
   const http = createServer((req, res) =>
     serveClient(req, res, () => {
@@ -35,6 +38,14 @@ export function createApp() {
 
   function leave(id: string) {
     myRoom(id).leave(id);
+  }
+
+  function tellRemoved(id: string) {
+    const removal = untold.get(id);
+    if (!removal) return;
+    io.to(id).timeout(TELL_MS).emit('removed', removal, (_late: Error | null, answers: unknown[]) => {
+      if (answers.length && untold.get(id) === removal) untold.delete(id);
+    });
   }
 
   function myRoom(id: string) {
@@ -107,7 +118,15 @@ export function createApp() {
     on('ready', (ready) => myRoom(me.id).setReady(me.id, ready === true));
     on('settings', (payload) => {
       const room = myRoom(me.id);
-      room.changeSettings(me.id, parseSettings(room.game, payload));
+      const named = field(payload, 'removed');
+      const removed = room.changeSettings(me.id, parseSettings(room.game, payload), Array.isArray(named) ? named : []);
+      const reason = `The host lowered the maximum number of players in room ${room.code}, and you were one of the last to arrive.`;
+      for (const id of removed) {
+        roomOf.delete(id);
+        untold.set(id, { code: room.code, reason });
+        tellRemoved(id);
+        io.to(id).emit('room', null);
+      }
     });
     on('start', () => myRoom(me.id).start(me.id));
     on('act', (action) => myRoom(me.id).act(me.id, action));
@@ -120,6 +139,8 @@ export function createApp() {
     if (isSeated(me.id)) myRoom(me.id).reconnected(me.id);
     else {
       roomOf.delete(me.id);
+      // First, so that the app does not use its link to rejoin.
+      tellRemoved(me.id);
       socket.emit('room', null);
     }
   });

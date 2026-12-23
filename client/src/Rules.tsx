@@ -5,7 +5,7 @@ const MATCH_DEAL = 'The host starts each match. After that, the next round is de
 const MATCH_CHANGES = 'before the first match and after a match ends';
 
 const settingsRule = (covers: string, changes: string) =>
-  `The host chooses the maximum number of players and the response time: 10, 20 or 30 seconds, or no limit. The host can change both ${changes}. The response time covers ${covers}. With no limit, a connected player is waited for however long it takes. A lost seat is freed after 30 seconds in any case.`;
+  `The host chooses the maximum number of players and the response time: 10, 20 or 30 seconds, or no limit. The host can change both ${changes}. If the new maximum is below the number of players in the room, the last to arrive are removed, but never the host. The response time covers ${covers}. With no limit, a connected player is waited for however long it takes. A lost seat is freed after 30 seconds in any case.`;
 
 const RULES: Record<GameId, string[]> = {
   tienlen: [

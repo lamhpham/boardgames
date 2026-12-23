@@ -64,12 +64,54 @@ test('only the current host may change the settings', () => {
   expect(room.view('c').settings).toEqual(CHANGED);
 });
 
-test('the maximum can go down to the number of seated players, but not below it', () => {
+test('lowering the maximum removes the newest arrivals until the room fits', () => {
+  const room = roomWith('poker', 'a', 'b', 'c', 'd');
+  room.changeSettings('a', { maxPlayers: 4, responseSeconds: 10 });
+  expect(room.players).toHaveLength(4);
+  expect(room.changeSettings('a', { maxPlayers: 2, responseSeconds: 10 }, ['d', 'c'])).toEqual(['c', 'd']);
+  expect(room.view('a')).toMatchObject({ settings: { maxPlayers: 2, responseSeconds: 10 }, players: [{ id: 'a' }, { id: 'b', ready: true }] });
+  expect(() => room.join('e', 'e')).toThrow('This room is full.');
+});
+
+test('a host who arrived last is never removed', () => {
+  const room = roomWith('poker', 'a', 'b', 'c', 'd');
+  // The host role goes to the first connected player, here the newest one.
+  room.disconnected('b');
+  room.disconnected('c');
+  room.leave('a');
+  expect(room.view('d').hostId).toBe('d');
+  expect(room.changeSettings('d', { maxPlayers: 2, responseSeconds: 10 }, ['c'])).toEqual(['c']);
+  expect(room.view('d')).toMatchObject({ hostId: 'd', players: [{ id: 'b' }, { id: 'd' }] });
+  // The removed player's lost seat has nothing left to free.
+  jest.advanceTimersByTime(RECONNECT_MS);
+  expect(room.players.map((p) => p.id)).toEqual(['d']);
+});
+
+test('nobody is removed unless the host named exactly the players who would go', () => {
   const room = roomWith('poker', 'a', 'b', 'c');
-  expect(() => room.changeSettings('a', { maxPlayers: 2, responseSeconds: 10 })).toThrow('3 players are seated, so the maximum cannot be 2.');
-  expect(room.view('a').settings).toEqual(defaultSettings('poker'));
-  room.changeSettings('a', CHANGED);
-  expect(room.view('a').settings).toEqual(CHANGED);
+  const lower = { maxPlayers: 2, responseSeconds: 10 } as const;
+  // Someone joined while the host was confirming.
+  room.join('d', 'd');
+  for (const named of [undefined, [], ['c'], ['b', 'c'], ['b', 'c', 'd']]) {
+    expect(() => room.changeSettings('a', lower, named)).toThrow('The players in the room have changed');
+  }
+  // Nobody has to go, so naming someone is out of date too.
+  expect(() => room.changeSettings('a', { ...lower, maxPlayers: 4 }, ['d'])).toThrow('The players in the room have changed');
+  expect(room.view('a')).toMatchObject({ settings: defaultSettings('poker'), players: [{ id: 'a' }, { id: 'b' }, { id: 'c' }, { id: 'd' }] });
+});
+
+test('a round that waited only for removed players is dealt to those who stay', () => {
+  const room = roomWith('tienlen', 'a', 'b');
+  startPlay(room);
+  finishRound(room);
+  const round = roundOf(room);
+  room.join('c', 'c');
+  room.join('d', 'd');
+  jest.advanceTimersByTime(15_000);
+  expect(roundOf(room)).toBe(round);
+  room.changeSettings('a', { maxPlayers: 2, responseSeconds: 10 }, ['c', 'd']);
+  expect(roundOf(room)).toBe(round + 1);
+  expect(room.view('a').table!.seats.map((s) => s.id).sort()).toEqual(['a', 'b']);
 });
 
 test.each(['blackjack', 'poker'] as const)('the settings stay the same during a %s match, also between its rounds, and can change after it', (game) => {
