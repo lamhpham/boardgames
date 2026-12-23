@@ -23,7 +23,7 @@ export function Landing({ run }: { run: Run }) {
   const dialog = useRef<HTMLDialogElement>(null);
   return (
     <main className="landing">
-      <h1>Deal your friends in</h1>
+      <h1>Play party games with friends</h1>
       <form
         className="join"
         onSubmit={(e) => {
