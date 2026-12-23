@@ -1,4 +1,4 @@
-import { BlackjackTable, type BlackjackView } from './blackjack';
+import { BlackjackTable, type BlackjackResult, type BlackjackView } from './blackjack';
 import { PokerTable, type PokerView } from './poker';
 import type { RESPONSE_SECONDS, Table } from './table';
 import { isFourPairChop, TienLenTable, type TienLenView } from './tienLen';
@@ -6,14 +6,14 @@ import { isFourPairChop, TienLenTable, type TienLenView } from './tienLen';
 export * from './cards';
 export * from './table';
 export { isFourPairChop };
-export type { BlackjackView, PokerView, TienLenView };
+export type { BlackjackResult, BlackjackView, PokerView, TienLenView };
 
 export type TableView = TienLenView | BlackjackView | PokerView;
 
 /** Without matches, rounds simply go on while the room is open. A Room seats between minPlayers and seats. */
 export const GAMES = {
   tienlen: { name: 'Tien Len', minPlayers: 2, seats: 4, hasMatches: false, create: (): Table<TableView> => new TienLenTable() },
-  blackjack: { name: 'Blackjack', minPlayers: 2, seats: 6, hasMatches: true, create: (): Table<TableView> => new BlackjackTable() },
+  blackjack: { name: 'Blackjack', minPlayers: 1, seats: 6, hasMatches: true, create: (): Table<TableView> => new BlackjackTable() },
   poker: { name: 'Poker', minPlayers: 2, seats: 6, hasMatches: true, create: (): Table<TableView> => new PokerTable() },
 };
 export type GameId = keyof typeof GAMES;

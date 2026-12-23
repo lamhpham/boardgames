@@ -29,6 +29,26 @@ test('only the host starts, once everyone is ready', () => {
   expect(room.view('a').table!.round).toBe(1);
 });
 
+test('a host alone can start Blackjack, but not Poker', () => {
+  expect(() => roomWith('poker', 'a').start('a')).toThrow('one more player');
+  const room = roomSet('blackjack', { maxPlayers: 1 }, 'a');
+  room.start('a');
+  finishRound(room);
+  expect(room.view('a')).toMatchObject({ msLeft: 15_000, table: { round: 1, matchActive: true } });
+  jest.advanceTimersByTime(15_000);
+  expect(room.view('a').table).toMatchObject({ round: 2, playing: true });
+});
+
+test('a friend who waits can start a new match once a player alone leaves', () => {
+  const room = roomWith('blackjack', 'a');
+  room.start('a');
+  room.join('b', 'b');
+  room.leave('a');
+  expect(room.view('b')).toMatchObject({ hostId: 'b', msLeft: null, startBlocked: null, table: { matchActive: false } });
+  room.start('b');
+  expect(room.view('b').table).toMatchObject({ round: 1, seats: [{ id: 'b', chips: 1000 }] });
+});
+
 test('a room has the seats of its game unless the host chose fewer', () => {
   expect(() => roomWith('tienlen', 'a', 'b', 'c', 'd', 'e')).toThrow('full');
   const room = roomSet('poker', { maxPlayers: 3 }, 'a', 'b', 'c');

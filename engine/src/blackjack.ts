@@ -3,7 +3,6 @@ import { field, RuleError, START_CHIPS, type Table } from './table';
 
 export const MIN_BET = 10;
 export const MAX_BET = 100;
-export const MAX_ROUNDS = 20;
 
 export function handTotal(cards: Card[]): number {
   let total = 0;
@@ -47,13 +46,15 @@ interface Seat {
   result: { outcome: Outcome; net: number } | null;
 }
 
+/** How a match ended. */
+export type BlackjackResult = { kind: 'player'; winner: string } | { kind: 'draw' } | { kind: 'dealer' };
+
 export interface BlackjackView {
   game: 'blackjack';
   playing: boolean;
   matchActive: boolean;
   phase: 'idle' | 'betting' | 'acting';
   round: number;
-  maxRounds: number;
   turn: string | null;
   /** null is the dealer's face-down card. */
   dealer: (Card | null)[];
@@ -61,7 +62,7 @@ export interface BlackjackView {
   seats: (Omit<Seat, 'done'> & { id: string; total: number })[];
   bets: { min: number; max: number } | null;
   canDouble: boolean;
-  final: { winner: string | null } | null;
+  final: BlackjackResult | null;
 }
 
 export class BlackjackTable implements Table<BlackjackView> {
@@ -157,7 +158,6 @@ export class BlackjackTable implements Table<BlackjackView> {
       matchActive: this.matchActive,
       phase: this.phase,
       round: this.round,
-      maxRounds: MAX_ROUNDS,
       turn: this.turn,
       dealer: hideHole ? [this.dealer[0], null] : this.dealer,
       dealerTotal: this.dealer.length && !hideHole ? handTotal(this.dealer) : null,
@@ -168,6 +168,11 @@ export class BlackjackTable implements Table<BlackjackView> {
       canDouble: this.turn === viewer && own !== undefined && this.canDouble(own),
       final: this.final,
     };
+  }
+
+  /** True while only one player has ever played in this match. Seats stay when players leave. */
+  private solo() {
+    return this.seats.size === 1;
   }
 
   private active() {
@@ -241,10 +246,8 @@ export class BlackjackTable implements Table<BlackjackView> {
     this.turn = null;
     this.step++;
     const rest = this.active();
-    if (rest.length > 1 && this.round < MAX_ROUNDS) return;
-    const best = Math.max(0, ...rest.map(([, s]) => s.chips));
-    const leaders = rest.filter(([, s]) => s.chips === best);
+    if (rest.length > 1 || (rest.length === 1 && this.solo())) return;
     this.matchActive = false;
-    this.final = { winner: leaders.length === 1 ? leaders[0][0] : null };
+    this.final = rest.length ? { kind: 'player', winner: rest[0][0] } : { kind: 'dealer' };
   }
 }
