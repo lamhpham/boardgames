@@ -1,5 +1,6 @@
 // PROTOTYPE, throwaway. Never merge. Question: how should moving a card in your Tien Len Hand feel?
-// Three ways on /prototype, switched with ?variant=A|B|C. The rules and the table are the real ones, the other Players are simple bots.
+// Answer: C (two rows) on phones, A (one fan) on computers, and no moving with the keyboard. /prototype shows that.
+// The three ways are still there with ?variant=A|B|C. The rules and the table are the real ones, the other Players are simple bots.
 import { useEffect, useState } from 'react';
 import { GAMES, rankOf, type Card, type Table as Rules, type TienLenView } from '@cards/engine';
 import type { LiveRoom } from '../Table';
@@ -9,8 +10,9 @@ import './proto.css';
 
 const NAMES: Record<string, string> = { you: 'Sly Otter 42', b: 'Brave Tiger 7', c: 'Witty Crane 94', d: 'Gentle Fox 45' };
 const IDS = Object.keys(NAMES);
-const VARIANTS: Record<Variant, string> = { A: 'Slide', B: 'Lift and gap', C: 'Two rows' };
-const KEYS = Object.keys(VARIANTS) as Variant[];
+const VARIANTS: Record<Variant | 'chosen', string> = { chosen: 'Chosen', A: 'Slide', B: 'Lift and gap', C: 'Two rows' };
+const KEYS = Object.keys(VARIANTS) as (Variant | 'chosen')[];
+const PHONE = matchMedia('(max-width: 44rem)');
 const SECONDS = 30;
 
 export function shuffle(cards: Card[]) {
@@ -48,7 +50,8 @@ function deal(rules: Rules<TienLenView>) {
 }
 
 export function Prototype() {
-  const [variant, setVariant] = useState<Variant>(() => KEYS.find((k) => k === new URLSearchParams(location.search).get('variant')) ?? 'A');
+  const [variant, setVariant] = useState(() => KEYS.find((k) => k === new URLSearchParams(location.search).get('variant')) ?? 'chosen');
+  const [phone, setPhone] = useState(PHONE.matches);
   const [rules] = useState(() => {
     const created = GAMES.tienlen.create(() => 0) as Rules<TienLenView>;
     deal(created);
@@ -59,6 +62,11 @@ export function Prototype() {
   const refresh = () => setLive({ table: rules.view('you'), step: rules.step, deadline: Date.now() + SECONDS * 1000 });
   const { table, step } = live;
 
+  useEffect(() => {
+    const change = () => setPhone(PHONE.matches);
+    PHONE.addEventListener('change', change);
+    return () => PHONE.removeEventListener('change', change);
+  }, []);
   useEffect(() => history.replaceState(null, '', '?variant=' + variant), [variant]);
   useEffect(() => {
     if (!table.playing || !table.turn) return;
@@ -98,11 +106,11 @@ export function Prototype() {
   return (
     <div className="proto">
       <main className="room" aria-label="Tien Len">
-        <TienLenHand key={table.round} variant={variant} room={room} table={table} nameOf={(id) => NAMES[id]} problem={problem} act={act} again={again} />
+        <TienLenHand key={table.round} variant={variant === 'chosen' ? (phone ? 'C' : 'A') : variant} room={room} table={table} nameOf={(id) => NAMES[id]} problem={problem} act={act} again={again} />
       </main>
       <nav className="switcher" aria-label="Prototype controls">
         <button aria-label="Previous way" onClick={() => turn(-1)}>←</button>
-        <b>{variant}: {VARIANTS[variant]}</b>
+        <b>{variant === 'chosen' ? '' : variant + ': '}{VARIANTS[variant]}</b>
         <button aria-label="Next way" onClick={() => turn(1)}>→</button>
         <button onClick={again}>New deal</button>
       </nav>
