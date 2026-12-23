@@ -313,7 +313,7 @@ test('two players play a Tic-tac-toe round to the end, and a third is told that 
   const [a, b, third] = [await player(), await player(), await player()];
   expect(await a.send('create', choice('tictactoe'))).toBeNull();
   const { code, settings } = a.state.room!;
-  expect(settings).toEqual({ maxPlayers: 2, responseSeconds: 20 });
+  expect(settings).toEqual({ maxPlayers: 2, responseSeconds: 20, first: 'random' });
   expect(await b.send('join', code)).toBeNull();
   expect(await third.send('join', code)).toBe('This room is full.');
   await b.send('ready', true);
@@ -336,6 +336,36 @@ test('two players play a Tic-tac-toe round to the end, and a third is told that 
   await Promise.all([a.send('ready', true), b.send('ready', true)]);
   expect(table()).toMatchObject({ playing: false, result: { winner: x.me.id, reason: 'line' }, points: { [x.me.id]: 1, [o.me.id]: 0 } });
   expect(b.state.room!.table).toEqual(table());
+});
+
+test('the host chooses who goes first in Tic-tac-toe, both see it, and a missing or invalid choice is refused', async () => {
+  const [host, friend] = [await player(), await player()];
+  const wrong = [undefined, null, 'guest', 0, ['host']];
+  const refusal = 'Choose who goes first: random, the host or the other player.';
+  for (const first of wrong) expect(await host.send('create', { ...choice('tictactoe'), first })).toBe(refusal);
+  expect(host.state.room).toBeNull();
+  expect(await host.send('create', { ...choice('tictactoe'), first: 'other' })).toBeNull();
+  expect(await friend.send('join', host.state.room!.code)).toBeNull();
+  await friend.send('ready', true);
+
+  const settings = { maxPlayers: 2, responseSeconds: 20 };
+  for (const first of wrong) expect(await host.send('settings', { ...settings, first })).toBe(refusal);
+  expect(await friend.send('settings', { ...settings, first: 'host' })).toBe('Only the host can change the settings.');
+  for (const { state } of [host, friend]) expect(state.room!.settings).toEqual({ ...settings, first: 'other' });
+
+  expect(await host.send('start')).toBeNull();
+  expect(host.state.room!.table).toMatchObject({ turn: friend.me.id });
+  expect(await friend.send('act', { type: 'giveUp' })).toBeNull();
+  expect(await host.send('settings', { ...settings, first: 'host' })).toBeNull();
+  // Answered after the change was broadcast, so the friend has it too.
+  await friend.send('ready', true);
+  expect(friend.state.room!.settings).toEqual({ ...settings, first: 'host' });
+  expect(await host.send('start')).toBeNull();
+  expect(host.state.room!.table).toMatchObject({ turn: host.me.id });
+
+  const cards = await player();
+  expect(await cards.send('create', { ...choice('poker'), first: 'host' })).toBeNull();
+  expect(cards.state.room!.settings).toEqual({ maxPlayers: 6, responseSeconds: 20 });
 });
 
 test('a Tic-tac-toe room is for exactly two', async () => {

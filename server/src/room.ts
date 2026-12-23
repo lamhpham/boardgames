@@ -1,5 +1,5 @@
 import { randomInt } from 'node:crypto';
-import { DEAL_SECONDS, DECK, field, GAMES, isForTwo, playersOver, REQUEST_SECONDS, RESPONSE_SECONDS, RESPONSE_TEXT, RuleError, type Chance, type GameId, type RequestState, type RoomView, type Settings, type Table, type TableView } from '@cards/engine';
+import { DEAL_SECONDS, DECK, field, FIRST_CHOICES, GAMES, isForTwo, playersOver, REQUEST_SECONDS, RESPONSE_SECONDS, RESPONSE_TEXT, RuleError, type Chance, type GameId, type RequestState, type RoomView, type Settings, type Table, type TableView } from '@cards/engine';
 
 export const RECONNECT_MS = 30_000;
 
@@ -32,7 +32,13 @@ export function parseSettings(game: GameId, payload: unknown): Settings {
   const wanted = field(payload, 'responseSeconds');
   const responseSeconds = RESPONSE_SECONDS.find((seconds) => seconds === wanted);
   if (responseSeconds === undefined) throw new RuleError(`Choose a response time of ${RESPONSE_TEXT}.`);
-  return { maxPlayers, responseSeconds };
+  const settings: Settings = { maxPlayers, responseSeconds };
+  if (isForTwo(game)) {
+    const first = FIRST_CHOICES.find((choice) => choice === field(payload, 'first'));
+    if (!first) throw new RuleError('Choose who goes first: random, the host or the other player.');
+    settings.first = first;
+  }
+  return settings;
 }
 
 export class Room {
@@ -192,10 +198,13 @@ export class Room {
     player.request = null;
   }
 
-  /** The order of arrival. A Game for two draws who goes first, again for every round. */
+  /** The order of arrival. In a Game for two, the settings and the host of this moment decide who goes first. */
   private order() {
     const ids = this.players.map((p) => p.id);
-    return isForTwo(this.game) && this.chance(2) === 1 ? ids.reverse() : ids;
+    if (!isForTwo(this.game)) return ids;
+    const { first } = this.settings;
+    const others = ids.filter((id) => id !== this.hostId);
+    return first === 'host' || (first === 'random' && this.chance(2) === 0) ? [this.hostId, ...others] : [...others, this.hostId];
   }
 
   private deal() {
