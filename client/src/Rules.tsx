@@ -12,6 +12,7 @@ const settingsRule = (covers: string, changes: string) =>
 const RULES: Record<GameId, string[]> = {
   tienlen: [
     'Everyone gets 13 cards. The first to play them all wins the round.',
+    'Drag your cards to where you want them, at any time. Selected cards move together. Sort puts them from low to high. Nobody else sees your order.',
     '3 is the lowest rank and 2 is the highest. Equal ranks go by suit: spades, clubs, diamonds, hearts.',
     'Play singles, pairs, triples, fours, straights of 3 or more, or 3 or more pairs in a row. 2s cannot be in a straight or a run of pairs.',
     'Beat the table with the same kind of set, the same size, and a higher top card. If you pass, you are out until the next trick.',
