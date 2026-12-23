@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { isFourPairChop, type TienLenView } from '@cards/engine';
-import { Cards, Fan } from './Card';
+import { Cards } from './Card';
+import { useHandOrder } from './handOrder';
+import { MovableHand } from './MovableHand';
 import type { TableProps } from './Room';
 import { seatSpot, Table } from './Table';
 
@@ -13,7 +15,8 @@ function noteOf({ left, out, passed, cards }: TienLenView['seats'][number]) {
 export function TienLen({ room, table, nameOf, turnText, act, bar }: TableProps<TienLenView>) {
   const [picked, setPicked] = useState<number[]>([]);
   const { you } = room;
-  const { trick, hand } = table;
+  const { trick } = table;
+  const [hand, arrange] = useHandOrder(room.code, table.round, table.hand);
   const selected = picked.filter((card) => hand.includes(card));
   const myTurn = table.turn === you;
   const chopOnly = myTurn && table.chopOnly;
@@ -48,9 +51,10 @@ export function TienLen({ room, table, nameOf, turnText, act, bar }: TableProps<
           <p>Played by {trick.by === you ? 'you' : nameOf(trick.by)}</p>
         </div>
       )}
-      hand={hand.length > 0 && <Fan cards={hand} selected={selected} onToggle={toggle} />}
+      hand={hand.length > 0 && <MovableHand key={table.round} cards={hand} selected={selected} onToggle={toggle} onMove={arrange} />}
       moves={inRound && (
         <>
+          <button onClick={() => arrange([...hand].sort((a, b) => a - b))}>Sort</button>
           <button disabled={!myTurn || !trick} onClick={() => void act({ type: 'pass' })}>Pass</button>
           <button
             className="primary"

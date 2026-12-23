@@ -1,11 +1,11 @@
-import type { CSSProperties } from 'react';
+import type { CSSProperties, MouseEventHandler } from 'react';
 import { isRed, RANKS, rankOf, SUITS, suitOf, type Card as CardId } from '@cards/engine';
 
 const COURT: Record<string, string> = { J: '♞', Q: '♛', K: '♚' };
 const SUIT_NAMES = ['spades', 'clubs', 'diamonds', 'hearts'];
 
 /** Shows one card, face down when it is null. With onClick it becomes a toggle. */
-export function Card({ card, onClick, selected }: { card: CardId | null; onClick?: () => void; selected?: boolean }) {
+export function Card({ card, onClick, selected }: { card: CardId | null; onClick?: MouseEventHandler; selected?: boolean }) {
   if (card === null) return <span className="card back" role="img" aria-label="Face-down card" />;
   const rank = RANKS[rankOf(card)];
   const label = rank + ' of ' + SUIT_NAMES[suitOf(card)];
@@ -34,14 +34,17 @@ export function Cards({ cards }: { cards: (CardId | null)[] }) {
   );
 }
 
-/** Your own Hand. With onToggle its cards can be selected. */
-export function Fan({ cards, selected = [], onToggle }: { cards: CardId[]; selected?: CardId[]; onToggle?: (card: CardId) => void }) {
+/** How a card lies in a fan, this many places from the middle. */
+export const fanTilt = (off: number) => ({ rotate: off * 1.5 + 'deg', translate: `0 ${off ** 2 * 0.045}rem` });
+
+/** Your own Hand. */
+export function Fan({ cards }: { cards: CardId[] }) {
   const middle = (cards.length - 1) / 2;
   return (
     <div className="fan spread" role="group" aria-label="Your hand" style={{ '--n': cards.length } as CSSProperties}>
       {cards.map((card, i) => (
-        <span key={card} style={{ rotate: (i - middle) * 1.5 + 'deg', translate: `0 ${(i - middle) ** 2 * 0.045}rem` }}>
-          <Card card={card} selected={selected.includes(card)} onClick={onToggle && (() => onToggle(card))} />
+        <span key={card} style={fanTilt(i - middle)}>
+          <Card card={card} />
         </span>
       ))}
     </div>
