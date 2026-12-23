@@ -84,7 +84,6 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
 .pip { position: absolute; right: 9%; bottom: 7%; font-size: 1.9em; }
 .card.red { color: var(--red); }
 .card.back { background: repeating-linear-gradient(45deg, var(--back-1) 0 3px, var(--back-2) 3px 4px); border: 3px solid var(--paper); }
-.cards { display: inline-flex; }
 
 .shell { display: grid; grid-template-columns: 14rem 1fr; min-height: 100dvh; }
 .side { position: sticky; top: 0; display: flex; flex-direction: column; justify-content: space-between; height: 100dvh; padding: 1.25rem 1rem; border-right: 1px solid var(--line); }
@@ -194,7 +193,7 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
 .next { font-weight: 600; line-height: 1.2; }
 
 dialog { padding: 1.25rem; border: 0; border-radius: 8px; background: var(--shell-2); color: var(--text); }
-.room-panel { flex: none; width: 100%; max-width: 26rem; margin: auto; border-radius: 8px; background: var(--shell); box-shadow: 0 12px 40px var(--shadow); overflow: hidden; }
+.room-panel { flex: none; width: 100%; max-width: 26rem; margin: auto; border-radius: 8px; background: var(--shell); box-shadow: 0 12px 40px var(--shadow); overflow: clip; }
 .room-panel header, .room-panel li, .room-panel footer { display: flex; align-items: center; gap: 0.7rem; padding: 0.55rem 1rem; }
 .room-panel header { justify-content: space-between; padding-block: 0.9rem; font-weight: 600; }
 .room-panel header span { white-space: nowrap; }
@@ -205,7 +204,8 @@ dialog { padding: 1.25rem; border: 0; border-radius: 8px; background: var(--shel
 .room-panel .host { color: var(--accent); }
 .room-panel .unready, .room-panel .empty { color: var(--muted); font-weight: 400; }
 .empty .avatar { border: 2px dashed var(--line); background: none; }
-.room-panel footer { flex-wrap: wrap; justify-content: space-between; background: var(--shell-2); }
+/* The last round can fill the screen, and Start and Ready must stay in reach. */
+.room-panel footer { position: sticky; bottom: -1.25rem; flex-wrap: wrap; justify-content: space-between; background: var(--shell-2); }
 .room-panel footer p, .room-panel label { flex: 1 0 100%; font-size: 0.9rem; }
 .room-panel .primary { min-width: 8rem; }
 .invite { background: var(--shell); line-height: 1.2; text-align: left; }
@@ -213,8 +213,8 @@ dialog { padding: 1.25rem; border: 0; border-radius: 8px; background: var(--shel
 .room-panel input { width: 100%; margin-top: 0.4rem; min-height: 2.75rem; padding: 0 0.75rem; border: 1px solid var(--line); border-radius: 6px; background: var(--shell); }
 .room-panel li:has(.held) { flex-wrap: wrap; row-gap: 0.35rem; }
 .delta { font-size: 1.1rem; }
-.held { flex: 1 0 100%; --card-w: 1.9rem; }
-.held .spread { justify-content: start; }
+.held { display: flex; flex: 1 0 100%; align-items: center; gap: 0.7rem; font-size: 0.9rem; line-height: 1.2; --card-w: 1.9rem; }
+.held .spread { flex: 0 1 calc(var(--n) * (var(--card-w) + var(--gap))); justify-content: start; }
 .held .card { font-size: calc(var(--card-w) * 0.42); }
 .held .pip { display: none; }
 dialog { max-width: min(38rem, calc(100vw - 2rem)); box-shadow: 0 0 0 1px var(--line); }
@@ -241,13 +241,14 @@ dialog li { margin-bottom: 0.7rem; }
   .tiles b { font-size: 1rem; }
   .art { aspect-ratio: 0.95; }
   .felt { padding: 0.65rem 0.75rem; }
+  .room-panel footer { bottom: -0.65rem; }
   .felt.table { --edge-x: 3.5rem; --edge-y: 3.9rem; --card-w: 3.1rem; }
   .seat:not(.own) .plate { flex-direction: column; gap: 0.1rem; width: 5.4rem; padding: 0.3rem; text-align: center; font-size: 0.75rem; }
   .seat:not(.own) .avatar { width: 1.7rem; height: 1.7rem; font-size: 1.05rem; }
   .seat:not(.own) small { font-size: 0.7rem; }
   .seat:not(.own) .time { position: absolute; left: 50%; bottom: -1.2rem; translate: -50% 0; font-size: 1rem; }
   .seat:not(.own) .plate:has(.open) { flex-flow: wrap; justify-content: center; }
-  .plate:has(.open) .who { order: 1; flex: 1 0 100%; }
+  .seat:not(.own) .plate:has(.open) .who { order: 1; flex: 1 0 100%; }
   .seat:not(.own) .plate:has(.open) .time { left: auto; right: -0.5rem; top: -0.7rem; bottom: auto; translate: none; }
   .open { width: 2.9rem; --card-w: 1.6rem; }
   .open:has(.card:nth-child(3)) { width: 4.8rem; }
@@ -281,5 +282,16 @@ dialog li { margin-bottom: 0.7rem; }
   .felt.table { --edge-y: 3.5rem; }
   .backs { display: none; }
   .middle { top: 54%; --card-w: 2.6rem; }
+  /* The side seats reach down beside your own, and the middle stands on your bet. */
+  .felt.staked { --mid: 72%; }
+  .staked .middle { top: auto; bottom: 5.2rem; translate: -50% 0; font-size: 0.8rem; line-height: 1.2; }
+  .staked .middle small { font-size: 0.7rem; }
+  .staked .won { padding: 0.15rem 0.4rem; font-size: 0.75rem; }
+  .staked .own .avatar { display: none; }
+  .staked .own .plate { padding-left: 0.8rem; }
+  .staked .own .who b { display: block; }
+  .staked .own small { display: inline; margin-right: 0.4rem; }
+  .staked .own .plate .chips { left: auto; right: 0; bottom: calc(100% + 0.4rem); --chip-w: 0.6rem; }
+  .staked .fan { --card-w: 3.9rem; }
 }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }

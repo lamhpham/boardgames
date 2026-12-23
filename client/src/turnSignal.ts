@@ -28,15 +28,17 @@ function chime() {
   tone.stop(now + 0.4);
 }
 
-/** Names what the viewer must do now, or null. A new name is a new turn, even when nobody else moved in between. */
+/** Names what you must do now, or null. A new name is a new turn, even when nobody else moved in between. */
 function turnOf(table: TableView | null, you: string) {
   if (table?.game === 'blackjack' && table.bets) return 'bet';
   if (table?.turn !== you) return null;
   // The last to act before new shared cards can be the first to act after them.
-  return table.game === 'poker' ? 'act on ' + table.board.length : 'act';
+  if (table.game === 'poker') return 'act on ' + table.board.length;
+  // In Tien Len you can win a trick and lead the next, or stay on turn while someone chops the cards you had to beat.
+  return table.game === 'tienlen' && table.trick ? 'beat ' + table.trick.cards.join() : 'act';
 }
 
-/** Tells the viewer once that their turn has started: a sound, a vibration and the tab title. */
+/** Tells you once that your turn has started: a sound, a vibration and the tab title. */
 export function useTurnSignal(table: TableView | null, you: string) {
   const [muted, setMuted] = useState(isMuted);
   const turn = turnOf(table, you);

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { isFourPairChop, type TienLenView } from '@cards/engine';
-import { CardRow, Fan } from './Card';
+import { Cards, Fan } from './Card';
 import type { TableProps } from './Room';
 import { seatSpot, Table } from './Table';
 
@@ -10,8 +10,9 @@ function noteOf({ left, out, passed, cards }: TienLenView['seats'][number]) {
   return passed ? 'Passed' : '';
 }
 
-export function TienLen({ room, table, you, nameOf, act, bar }: TableProps<TienLenView>) {
+export function TienLen({ room, table, nameOf, turnText, act, bar }: TableProps<TienLenView>) {
   const [picked, setPicked] = useState<number[]>([]);
+  const { you } = room;
   const { trick, hand } = table;
   const selected = picked.filter((card) => hand.includes(card));
   const myTurn = table.turn === you;
@@ -22,9 +23,8 @@ export function TienLen({ room, table, you, nameOf, act, bar }: TableProps<TienL
   const outOfTurnChop = !myTurn && canChop && trick.by !== you;
   const toggle = (card: number) => setPicked(selected.includes(card) ? selected.filter((c) => c !== card) : [...selected, card]);
 
-  const turnName = nameOf(table.turn ?? '');
-  let status = myTurn ? 'Your turn' : turnName + '’s turn';
-  if (!trick) status = myTurn ? 'You lead. ' + (table.mustPlay === null ? 'Play any set.' : 'Include your lowest card.') : turnName + ' leads';
+  let status = turnText;
+  if (!trick) status = myTurn ? 'You lead. ' + (table.mustPlay === null ? 'Play any set.' : 'Include your lowest card.') : nameOf(table.turn ?? '') + ' leads';
   if (chopOnly) status = 'Chop with four pairs in a row, or pass.';
 
   return (
@@ -44,7 +44,7 @@ export function TienLen({ room, table, you, nameOf, act, bar }: TableProps<TienL
       }))}
       middle={trick && (
         <div key={trick.cards.join()} className="thrown" style={seatSpot(table.seats.map((s) => s.id), you, trick.by)}>
-          <CardRow cards={trick.cards} />
+          <Cards cards={trick.cards} />
           <p>Played by {trick.by === you ? 'you' : nameOf(trick.by)}</p>
         </div>
       )}
