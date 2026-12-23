@@ -46,32 +46,43 @@ test('the clock bets the minimum, then stands', () => {
   expect(table.playing).toBe(false);
 });
 
-test('after 20 rounds the most chips wins, and a tie is a draw', () => {
-  for (const [first, winner] of [[20, 'b'], [10, null]] as const) {
-    const table = new BlackjackTable();
-    for (let round = 1; round <= 20; round++) {
-      expect(round === 1 || table.matchActive).toBe(true);
-      table.start(['a', 'b'], deckFor('10♠ 7♠ 10♣ 7♣ 10♥ 9♥'));
-      table.act('a', bet(first));
-      table.act('b', bet(10));
-      table.timeout();
-      table.timeout();
-    }
-    expect(table.matchActive).toBe(false);
-    expect(table.view('a').final).toEqual({ winner });
+/** Plays one round in which everyone stands. The first two cards of each hand are dealt in seating order. */
+function playRound(table: BlackjackTable, cards: string, bets: Record<string, number>) {
+  table.start(Object.keys(bets), deckFor(cards));
+  for (const [id, amount] of Object.entries(bets)) table.act(id, bet(amount));
+  while (table.playing) table.timeout();
+}
+
+test('one player alone goes on past 20 rounds, until the dealer has all their chips', () => {
+  const table = new BlackjackTable();
+  for (let round = 1; round <= 30; round++) {
+    playRound(table, '10♠ 9♠ 10♥ 9♥', { a: 100 });
+    expect(table.view('a')).toMatchObject({ round, matchActive: true, final: null });
   }
+  for (let round = 1; round <= 10; round++) {
+    expect(table.matchActive).toBe(true);
+    playRound(table, '10♠ 7♠ 10♥ 9♥', { a: 100 });
+  }
+  expect(table.view('a')).toMatchObject({ matchActive: false, final: { kind: 'dealer' } });
 });
 
-test('running out eliminates; everyone out together is a draw', () => {
+test('friends play past 20 rounds, until one player has chips left and wins', () => {
   const table = new BlackjackTable();
-  for (let round = 1; round <= 10; round++) {
-    table.start(['a', 'b'], deckFor('10♠ 7♠ 10♣ 7♣ 10♥ 9♥'));
-    table.act('a', bet(100));
-    table.act('b', bet(100));
-    table.timeout();
-    table.timeout();
+  for (let round = 1; round <= 30; round++) {
+    playRound(table, '10♠ 9♠ 10♣ 9♣ 10♥ 9♥', { a: 100, b: 100 });
+    expect(table.view('a')).toMatchObject({ round, matchActive: true });
   }
-  expect(table.view('a').final).toEqual({ winner: null });
+  for (let round = 1; round <= 10; round++) {
+    expect(table.matchActive).toBe(true);
+    playRound(table, '10♠ 7♠ 10♣ 9♣ 10♥ 9♥', { a: 100, b: 100 });
+  }
+  expect(table.view('a')).toMatchObject({ matchActive: false, final: { kind: 'player', winner: 'b' } });
+});
+
+test('the dealer wins when the last players run out of chips in the same round', () => {
+  const table = new BlackjackTable();
+  for (let round = 1; round <= 10; round++) playRound(table, '10♠ 7♠ 10♣ 7♣ 10♥ 9♥', { a: 100, b: 100 });
+  expect(table.view('a')).toMatchObject({ matchActive: false, final: { kind: 'dealer' } });
 });
 
 test('when only one player stays, they win and keep their open bet', () => {
@@ -79,6 +90,6 @@ test('when only one player stays, they win and keep their open bet', () => {
   table.start(['a', 'b'], [...DECK]);
   table.act('b', bet(50));
   table.leave('a');
-  expect(table.view('b')).toMatchObject({ playing: false, matchActive: false, final: { winner: 'b' } });
+  expect(table.view('b')).toMatchObject({ playing: false, matchActive: false, final: { kind: 'player', winner: 'b' } });
   expect(table.view('b').seats[1].chips).toBe(1000);
 });

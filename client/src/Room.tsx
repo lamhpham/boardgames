@@ -1,5 +1,5 @@
 import { useRef, useState, type ReactNode } from 'react';
-import { GAMES, playersOver, type Card, type RoomView, type Settings } from '@cards/engine';
+import { GAMES, playersOver, type BlackjackResult, type Card, type RoomView, type Settings } from '@cards/engine';
 import type { Run } from './App';
 import { Avatar } from './Avatar';
 import { Blackjack, noteOf } from './Blackjack';
@@ -87,6 +87,14 @@ interface Row {
   line?: CardLineProps;
 }
 
+function blackjackTitle(result: BlackjackResult, nameOf: (id: string) => string) {
+  switch (result.kind) {
+    case 'player': return nameOf(result.winner) + ' wins the match';
+    case 'dealer': return 'The dealer wins the match';
+    case 'draw': return 'The match is a draw';
+  }
+}
+
 /** What the panel shows of the round that just ended: a title, the cards everyone shared, and a row per seat. */
 function lastRound(table: RoomView['table'], nameOf: (id: string) => string): { title?: string; shared?: CardLineProps; rows: Row[] } {
   if (table?.game === 'tienlen' && table.results) {
@@ -100,7 +108,7 @@ function lastRound(table: RoomView['table'], nameOf: (id: string) => string): { 
   if (table?.game === 'blackjack' && table.final) {
     const { dealer, dealerTotal, final } = table;
     return {
-      title: final.winner ? nameOf(final.winner) + ' wins the match' : 'The match is a draw',
+      title: blackjackTitle(final, nameOf),
       shared: { label: 'Dealer', cards: dealer, text: dealerTotal === null ? '' : dealerTotal + (dealerTotal > 21 ? ', bust' : '') },
       rows: table.seats.map((s) => ({ id: s.id, about: s.chips + ' chips', line: { label: 'Hand', cards: s.cards, text: noteOf(s) } })),
     };

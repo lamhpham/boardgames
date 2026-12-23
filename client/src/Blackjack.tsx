@@ -45,7 +45,7 @@ export function Blackjack({ room, table, nameOf, turnText, act, bar, nextRound }
       }))}
       middle={
         <>
-          <small>Round {table.round} of {table.maxRounds}</small>
+          <small>Round {table.round}</small>
           <p>Dealer{dealerTotal !== null && ': ' + dealerTotal + (dealerTotal > 21 ? ', bust' : '')}</p>
           {dealer.length > 0 && <Cards cards={dealer} />}
         </>

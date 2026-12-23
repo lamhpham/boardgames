@@ -233,6 +233,7 @@ test('missing or invalid settings are refused with a message, and no room is mad
   for (const responseSeconds of [undefined, 0, 15, '20', [20]]) {
     expect(await a.send('create', { ...tienlen, responseSeconds })).toBe('Choose a response time of 10, 20 or 30 seconds, or no limit.');
   }
+  expect(await a.send('create', { game: 'blackjack', maxPlayers: 0, responseSeconds: 20 })).toBe('Choose from 1 to 6 players.');
   expect(a.state.room).toBeNull();
   expect(await a.send('create', { ...tienlen, maxPlayers: 2, responseSeconds: 10 })).toBeNull();
 });
