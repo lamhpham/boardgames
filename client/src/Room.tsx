@@ -1,52 +1,65 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { DEAL_SECONDS, GAMES, TURN_SECONDS, type RoomView, type TableView } from '@cards/engine';
+import { useRef, useState, type ReactNode } from 'react';
+import { GAMES, type Card, type RoomView } from '@cards/engine';
 import type { Run } from './App';
-import { Blackjack } from './Blackjack';
+import { Avatar } from './Avatar';
+import { Blackjack, noteOf } from './Blackjack';
+import { Cards } from './Card';
 import { Poker } from './Poker';
 import { Rules } from './Rules';
+import { NextRound, type LiveRoom } from './Table';
 import { TienLen } from './TienLen';
+import { useTurnSignal } from './turnSignal';
 
 export interface TableProps<View> {
+  room: LiveRoom;
   table: View;
-  you: string;
   nameOf: (id: string) => string;
+  turnText: string;
   act: (action: unknown) => Promise<string | null>;
+  bar: ReactNode;
 }
 
-// In Tien Len, "out" also covers players who finished the round, and they did play.
-const isInPlay = (table: TableView, id: string) => table.seats.some((s) => s.id === id && !('left' in s ? s.left : s.out));
+export interface MatchProps<View> extends TableProps<View> {
+  /** Stands in for the moves between rounds. */
+  nextRound: ReactNode;
+}
 
-export function Room({ room, run, leave }: { room: RoomView & { deadline: number | null }; run: Run; leave: () => void }) {
+export function Room({ room, run, leave }: { room: LiveRoom; run: Run; leave: () => void }) {
   const { table, you } = room;
   const rules = useRef<HTMLDialogElement>(null);
+  const { muted, toggleMuted } = useTurnSignal(table, you);
+  const bar = (
+    <>
+      <button onClick={leave}>Leave</button>
+      <button onClick={() => rules.current?.showModal()}>Rules</button>
+      <button aria-label="Mute sound" aria-pressed={muted} title={muted ? 'Sound is off' : 'Sound is on'} onClick={toggleMuted}>{muted ? '🔇' : '🔊'}</button>
+    </>
+  );
+  const nameOf = (id: string) => room.players.find((p) => p.id === id)?.name ?? 'Player who left';
   const props = {
-    you,
-    nameOf: (id: string) => room.players.find((p) => p.id === id)?.name ?? 'Player who left',
+    room,
+    nameOf,
+    turnText: table?.turn === you ? 'Your turn' : nameOf(table?.turn ?? '') + '’s turn',
     act: (action: unknown) => run('act', action),
+    bar,
   };
-  const waitingFor = table && !isInPlay(table, you) && (table.game === 'tienlen' ? table.playing && 'round' : table.matchActive && 'match');
+  const nextRound = room.deadline !== null && <NextRound deadline={room.deadline} deal={you === room.hostId ? () => void run('start') : null} />;
 
   return (
-    <main className="room">
-      <header className="bar">
-        <h1>{GAMES[room.game].name}</h1>
-        <button onClick={() => rules.current?.showModal()}>Rules</button>
-        <button onClick={leave}>Leave</button>
-      </header>
-      {waitingFor && <p className="note">You are watching. You join when this {waitingFor} ends.</p>}
-      {table?.playing && <WhoIsHere room={room} table={table} />}
-      {room.players.some((p) => !p.connected) && (
-        <p className="note">Reconnecting: {room.players.filter((p) => !p.connected).map((p) => p.name).join(', ')}</p>
+    <main className="room" aria-label={GAMES[room.game].name}>
+      {table?.game === 'tienlen' && table.playing ? <TienLen {...props} table={table} /> : table?.game === 'poker' && table.matchActive ? (
+        <Poker {...props} table={table} nextRound={nextRound} />
+      ) : table?.game === 'blackjack' && table.matchActive ? (
+        <Blackjack {...props} table={table} nextRound={nextRound} />
+      ) : (
+        <>
+          <div className="felt"><RoomPanel room={room} run={run} nameOf={nameOf} /></div>
+          <footer className="dock">
+            {bar}
+            {room.deadline !== null && <div className="moves"><NextRound deadline={room.deadline} deal={null} /></div>}
+          </footer>
+        </>
       )}
-      {table?.game === 'tienlen' && <TienLen {...props} table={table} />}
-      {table?.game === 'blackjack' && <Blackjack {...props} table={table} />}
-      {table?.game === 'poker' && <Poker {...props} table={table} />}
-      {room.deadline !== null && (
-        table?.playing
-          ? <Clock deadline={room.deadline} total={TURN_SECONDS} />
-          : <Clock deadline={room.deadline} total={DEAL_SECONDS} label="Next round in " />
-      )}
-      {!table?.playing && <RoomPanel room={room} run={run} />}
       <dialog ref={rules} aria-label="Rules">
         <Rules game={room.game} />
         <form method="dialog"><button className="primary">Close rules</button></form>
@@ -55,95 +68,142 @@ export function Room({ room, run, leave }: { room: RoomView & { deadline: number
   );
 }
 
-function WhoIsHere({ room, table }: { room: RoomView; table: TableView }) {
-  const names = (players: RoomView['players']) => players.map((p) => (p.id === room.you ? 'you' : p.name)).join(', ');
-  const watching = room.players.filter((p) => !isInPlay(table, p.id));
-  return (
-    <p>
-      Host: {names(room.players.filter((p) => p.id === room.hostId))}
-      {watching.length > 0 && '. Watching: ' + names(watching)}
-    </p>
-  );
+const signed = (n: number) => (n > 0 ? '+' + n : String(n));
+
+interface CardLineProps {
+  label: string;
+  cards: (Card | null)[];
+  text?: string;
 }
 
-function Clock({ deadline, total, label = '' }: { deadline: number; total: number; label?: string }) {
-  const [now, setNow] = useState(Date.now);
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 250);
-    return () => clearInterval(timer);
-  }, []);
-  const seconds = Math.min(total, Math.max(0, (deadline - now) / 1000));
-  return (
-    <div className="clock" role="timer">
-      <span style={{ width: (seconds / total) * 100 + '%' }} />
-      <b>{label}{Math.ceil(seconds)} seconds</b>
-    </div>
-  );
+interface Row {
+  id: string;
+  place?: number;
+  delta?: number;
+  about?: string;
+  line?: CardLineProps;
 }
 
-function RoomPanel({ room, run }: { room: RoomView; run: Run }) {
+/** What the panel shows of the round that just ended: a title, the cards everyone shared, and a row per seat. */
+function lastRound(table: RoomView['table'], nameOf: (id: string) => string): { title?: string; shared?: CardLineProps; rows: Row[] } {
+  if (table?.game === 'tienlen' && table.results) {
+    return {
+      title: `${nameOf(table.results[0].id)} wins round ${table.round}`,
+      rows: table.results.map(({ id, place, delta, note, cards }) => ({
+        id, place, delta, about: [id in table.points && table.points[id] + ' points', note].filter(Boolean).join(', '), line: { label: 'Cards left', cards },
+      })),
+    };
+  }
+  if (table?.game === 'blackjack' && table.final) {
+    const { dealer, dealerTotal, final } = table;
+    return {
+      title: final.winner ? nameOf(final.winner) + ' wins the match' : 'The match is a draw',
+      shared: { label: 'Dealer', cards: dealer, text: dealerTotal === null ? '' : dealerTotal + (dealerTotal > 21 ? ', bust' : '') },
+      rows: table.seats.map((s) => ({ id: s.id, about: s.chips + ' chips', line: { label: 'Hand', cards: s.cards, text: noteOf(s) } })),
+    };
+  }
+  if (table?.game === 'poker' && table.final) {
+    // Only a showdown names the hands. Without one, your own cards are still here, but nobody showed them.
+    const showdown = table.results?.some((r) => r.hand);
+    return {
+      title: nameOf(table.final.winner) + ' wins the match',
+      shared: { label: 'Table cards', cards: table.board },
+      rows: table.seats.map((s) => {
+        const win = table.results?.find((r) => r.id === s.id);
+        return {
+          id: s.id,
+          line: {
+            label: 'Hand',
+            cards: showdown && !s.folded ? s.cards ?? [] : [],
+            text: win && `Won ${win.won}` + (win.hand && ' with: ' + win.hand.toLowerCase()),
+          },
+        };
+      }),
+    };
+  }
+  return { rows: [] };
+}
+
+function CardLine({ label, cards, text }: CardLineProps) {
+  if (cards.length === 0 && !text) return null;
+  return <span className="held" role="group" aria-label={label}>{cards.length > 0 && <Cards cards={cards} />}{text}</span>;
+}
+
+function RoomPanel({ room, run, nameOf }: { room: RoomView; run: Run; nameOf: (id: string) => string }) {
   const [copied, setCopied] = useState(false);
+  const [showLink, setShowLink] = useState(false);
   const { table, you, hostId } = room;
+  const { name, seats, hasMatches } = GAMES[room.game];
   const me = room.players.find((p) => p.id === you)!;
   const hostName = room.players.find((p) => p.id === hostId)?.name;
-  const midMatch = table !== null && table.game !== 'tienlen' && table.matchActive;
-  const [firstStart, laterStart] = GAMES[room.game].hasMatches
-    ? ['Start match', midMatch ? 'Deal next round' : 'Start new match']
-    : ['Start round', 'Deal next round'];
+  const [firstStart, laterStart] = hasMatches ? ['Start match', 'Start new match'] : ['Start round', 'Deal next round'];
   const startLabel = table ? laterStart : firstStart;
+  const { title = name + ' room', shared, rows: seated } = lastRound(table, nameOf);
+  // A result can include players who left, and miss players who came during the round.
+  const rows: Row[] = [
+    ...seated.filter((row) => row.place || row.line?.cards.length || room.players.some((p) => p.id === row.id)),
+    ...room.players.filter((p) => !seated.some((row) => row.id === p.id)),
+  ];
   const link = location.origin + '/r/' + room.code;
+  const hint = room.startBlocked
+    ?? (you === hostId ? 'Everyone is ready.' : room.msLeft === null ? `Waiting for ${hostName} to deal.` : `${hostName} can deal sooner.`);
 
-  async function copy() {
+  async function invite() {
+    // Desktop browsers can have a share menu too, but there a copied link is quicker.
+    if (navigator.share && matchMedia('(pointer: coarse)').matches) {
+      try {
+        return await navigator.share({ url: link });
+      } catch (error) {
+        // Closing the share menu is not a failure. Anything else falls back to copying.
+        if ((error as Error).name === 'AbortError') return;
+      }
+    }
     try {
       await navigator.clipboard.writeText(link);
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     } catch {
       // Clipboard access needs HTTPS or localhost.
-      prompt('Copy this link', link);
+      setShowLink(true);
     }
   }
 
   return (
     <section className="room-panel" aria-label="Room">
-      <div className="invite">
-        <p>Room code <strong>{room.code}</strong></p>
-        <button onClick={() => void copy()}>{copied ? 'Link copied' : 'Copy invite link'}</button>
-      </div>
+      <header><h1>{title}</h1><span>{room.players.length} of {seats}</span></header>
       <ul>
-        {room.players.map((p) => (
-          <li key={p.id}>
-            <span>{p.name}{p.id === you && ' (you)'}</span>
-            <span>
-              {p.id === hostId ? 'Host' : !midMatch && (p.ready ? 'Ready' : 'Not ready')}
-              {midMatch && !isInPlay(table, p.id) && (p.id === hostId ? ', watching' : 'Watching')}
-            </span>
-          </li>
-        ))}
-        {Array.from({ length: GAMES[room.game].seats - room.players.length }, (_, i) => <li key={i} className="empty">Empty seat</li>)}
+        {shared && shared.cards.length > 0 && <li><b>{shared.label}</b><CardLine {...shared} /></li>}
+        {rows.map(({ id, place, delta, about, line }) => {
+          const p = room.players.find((player) => player.id === id);
+          return (
+            <li key={id}>
+              {place && <b role="img" aria-label={'Place ' + place}>{place}</b>}
+              <Avatar name={nameOf(id)} />
+              <span className="who">
+                <b>{nameOf(id)}</b>
+                <small>{[id === you && 'You', p && !p.connected && 'Reconnecting', about].filter(Boolean).join(', ')}</small>
+              </span>
+              <span className="end">
+                {delta !== undefined && <b className="delta">{signed(delta)}</b>}
+                {p && (id === hostId ? <span className="host">★ Host</span> : <span className={p.ready ? '' : 'unready'}>{p.ready ? '✓ Ready' : 'Not ready'}</span>)}
+              </span>
+              {line && <CardLine {...line} />}
+            </li>
+          );
+        })}
+        {Array.from({ length: seats - room.players.length }, (_, i) => <li key={i} className="empty"><span className="avatar" />Empty seat</li>)}
       </ul>
-      {you === hostId ? (
-        <>
-          <button className="primary" disabled={room.startBlocked !== null} onClick={() => void run('start')}>{startLabel}</button>
-          {room.startBlocked && <p>{room.startBlocked}</p>}
-        </>
-      ) : midMatch || me.ready ? (
-        <>
-          <p>{room.startBlocked ?? (room.msLeft === null ? `Waiting for ${hostName} to deal.` : `${hostName} can deal sooner.`)}</p>
-          {!midMatch && <button onClick={() => void run('ready', false)}>I’m not ready</button>}
-        </>
-      ) : (
-        <button className="primary" onClick={() => void run('ready', true)}>I’m ready</button>
-      )}
+      <footer>
+        <button className="invite" onClick={() => void invite()}>
+          <b>{room.code}</b>
+          <small aria-live="polite">{copied ? 'Link copied' : 'Invite friends'}</small>
+        </button>
+        {you === hostId
+          ? <button className="primary" disabled={room.startBlocked !== null} onClick={() => void run('start')}>{startLabel}</button>
+          : <button className={me.ready ? '' : 'primary'} onClick={() => void run('ready', !me.ready)}>{me.ready ? 'I’m not ready' : 'I’m ready'}</button>}
+        {showLink && <label>Copy this link<input readOnly autoFocus value={link} onFocus={(e) => e.target.select()} /></label>}
+        <p aria-live="polite">{hint}</p>
+      </footer>
     </section>
-  );
-}
-
-export function Seat({ name, turn, dim, children }: { name: string; turn: boolean; dim?: boolean; children: ReactNode }) {
-  return (
-    <li className={(turn ? 'turn' : '') + (dim ? ' dim' : '')} aria-current={turn}>
-      <b>{name}</b>
-      {children}
-    </li>
   );
 }

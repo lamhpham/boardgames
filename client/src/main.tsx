@@ -1,6 +1,7 @@
 import '@fontsource/be-vietnam-pro/400.css';
 import '@fontsource/be-vietnam-pro/600.css';
 import '@fontsource/be-vietnam-pro/800.css';
+import '@fontsource/chakra-petch/700.css';
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
 import './style.css';

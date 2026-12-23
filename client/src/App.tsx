@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { RoomView } from '@cards/engine';
-import { Home } from './Home';
+import { Landing } from './Landing';
 import { Room } from './Room';
+import { Shell } from './Shell';
 import { send, socket } from './socket';
+import type { LiveRoom } from './Table';
 
 const codeInUrl = () => /^\/r\/(\w+)/.exec(location.pathname)?.[1];
 const setPath = (path: string) => history.replaceState(null, '', path + location.search);
@@ -11,7 +13,7 @@ export function App() {
   const [name, setName] = useState('');
   const [connected, setConnected] = useState(true);
   /** undefined until the server has said whether we have a seat. */
-  const [room, setRoom] = useState<(RoomView & { deadline: number | null }) | null>();
+  const [room, setRoom] = useState<LiveRoom | null>();
   const [error, setError] = useState<string | null>(null);
 
   const run = useCallback(async (event: string, payload?: unknown) => {
@@ -55,7 +57,10 @@ export function App() {
   }, [error]);
 
   const leave = () => {
-    if (room?.table && (room.table.playing || ('matchActive' in room.table && room.table.matchActive))) {
+    const table = room?.table;
+    const underWay = table && (table.playing || ('matchActive' in table && table.matchActive));
+    // Spectators, eliminated players and those who have finished their hand have nothing left to lose.
+    if (underWay && table.seats.some((s) => s.id === room.you && !s.out)) {
       if (!confirm('Leave now? You lose your seat and this counts as a loss.')) return;
     }
     // Clear the link first, or the app would rejoin the room straight away.
@@ -67,7 +72,7 @@ export function App() {
     <>
       {!connected && <p className="offline" role="status">Connection lost. Reconnecting…</p>}
       {room === undefined && <p className="loading">Connecting…</p>}
-      {room === null && <Home name={name} run={run} />}
+      {room === null && <Shell name={name}><Landing run={run} /></Shell>}
       {room && <Room room={room} run={run} leave={leave} />}
       <p className="toast" role="alert" hidden={!error}>{error}</p>
     </>

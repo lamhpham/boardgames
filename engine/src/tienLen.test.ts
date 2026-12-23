@@ -104,9 +104,11 @@ test('the clock passes, or leads the lowest card', () => {
   expect(view()).toMatchObject({ turn: 'a', trick: null });
 });
 
-test('chopping a red 2 pays two points; the frozen loser pays double', () => {
+/** a chops b's red 2, then wins the round some tricks later. */
+function choppedRound() {
   const bomber = '3♠ 7♠ 7♣ 7♦ 7♥ 9♠ 10♠ J♣ Q♠ K♠ K♦ A♠ A♦';
-  const { play, pass, view, table } = started(bomber, PLAIN);
+  const round = started(bomber, PLAIN);
+  const { play, pass } = round;
   play('a', '3♠');
   play('b', '2♥');
   play('a', '7♠ 7♣ 7♦ 7♥');
@@ -118,10 +120,41 @@ test('chopping a red 2 pays two points; the frozen loser pays double', () => {
   play('a', 'K♠ K♦');
   pass('b');
   play('a', 'A♠ A♦');
+  return round;
+}
+
+test('chopping a red 2 pays two points, and the result says who was chopped', () => {
+  const { table, view } = choppedRound();
   expect(view().playing).toBe(false);
   expect(view().results!.map((r) => [r.id, r.delta])).toEqual([['a', 3], ['b', -3]]);
+  expect(view().results!.map((r) => r.note)).toEqual(['', 'Was chopped']);
   table.leave('b');
   expect(view().points).toEqual({ a: 3 });
+});
+
+test('the chop note is gone in the next round', () => {
+  const { table, view } = choppedRound();
+  table.start(['a', 'b'], deckFor(LOW, PLAIN));
+  table.leave('b');
+  expect(view().results!.map((r) => r.note)).toEqual(['', 'Left']);
+});
+
+test('only the last player in a chain of chops pays and gets the note', () => {
+  const { table, play, pass, view } = started(
+    '3♠ 3♦ 4♠ 4♣ 10♠ 10♣ J♠ J♣ Q♠ K♠ A♠ 2♠ 2♦',
+    '3♣ 4♥ 6♥ 9♠ 9♣ 9♦ 9♥ 10♦ J♥ Q♦ Q♥ K♦ A♦',
+    '3♥ 5♠ 5♣ 6♠ 6♣ 7♠ 7♣ 8♠ 8♣ 10♥ Q♣ K♣ A♣',
+  );
+  play('a', '3♠');
+  play('b', '4♥');
+  pass('c');
+  play('a', '2♦');
+  play('b', '9♠ 9♣ 9♦ 9♥');
+  play('c', '5♠ 5♣ 6♠ 6♣ 7♠ 7♣ 8♠ 8♣');
+  table.leave('a');
+  table.leave('b');
+  // Places give +2, -2, -2. b also pays c 2 for the red 2 and 4 for the four of a kind.
+  expect(view().results!.map((r) => [r.id, r.delta, r.note])).toEqual([['c', 8, ''], ['a', -2, 'Left'], ['b', -8, 'Left, Was chopped']]);
 });
 
 test('a player who never played is last at double', () => {
@@ -174,6 +207,7 @@ test('a passed four pairs in a row gets a turn to chop before the trick closes',
   expect(table.playing).toBe(false);
   // Places give +2, 0, -2. c also pays b 2 for the red 2, and a 1 for the black 2 still held.
   expect(view().results!.map((r) => [r.id, r.delta])).toEqual([['a', 3], ['b', 2], ['c', -5]]);
+  expect(view().results!.map((r) => r.note)).toEqual(['', '', 'Held 2s or bombs, Was chopped']);
 });
 
 const RUN = '5♠ 5♣ 6♠ 6♣ 7♠ 7♣ 8♠ 8♣';

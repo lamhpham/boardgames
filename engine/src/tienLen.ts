@@ -131,6 +131,8 @@ export class TienLenTable implements Table<TienLenView> {
   private leavers: string[] = [];
   private trick: { cards: Card[]; combo: Combo; by: string } | null = null;
   private chop: { value: number; payer: string; receiver: string } | null = null;
+  /** Paid for a chop this round. */
+  private chopped = new Set<string>();
   private turn: string | null = null;
   private mustPlay: Card | null = null;
   private lastWinner: string | null = null;
@@ -143,7 +145,7 @@ export class TienLenTable implements Table<TienLenView> {
     this.hands = new Map(ids.map((id, i) => [id, deck.slice(i * 13, i * 13 + 13).sort((a, b) => a - b)]));
     this.delta = new Map(ids.map((id) => [id, 0]));
     ids.forEach((id) => this.points.set(id, this.points.get(id) ?? 0));
-    [this.passed, this.declined, this.hasPlayed, this.out].forEach((s) => s.clear());
+    [this.passed, this.declined, this.hasPlayed, this.out, this.chopped].forEach((s) => s.clear());
     this.finished = [];
     this.frozen = [];
     this.leavers = [];
@@ -307,7 +309,10 @@ export class TienLenTable implements Table<TienLenView> {
   }
 
   private settleChop() {
-    if (this.chop) this.pay(this.chop.payer, this.chop.receiver, this.chop.value);
+    if (this.chop) {
+      this.pay(this.chop.payer, this.chop.receiver, this.chop.value);
+      this.chopped.add(this.chop.payer);
+    }
     this.chop = null;
   }
 
@@ -350,7 +355,7 @@ export class TienLenTable implements Table<TienLenView> {
       id,
       place: i + 1,
       delta: this.delta.get(id)!,
-      note: notes.get(id) ?? (this.leavers.includes(id) ? 'Left' : ''),
+      note: [notes.get(id) ?? (this.leavers.includes(id) && 'Left'), this.chopped.has(id) && 'Was chopped'].filter(Boolean).join(', '),
       cards: this.hand(id),
     }));
     this.lastWinner = ranking[0];
