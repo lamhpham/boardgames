@@ -642,6 +642,43 @@ test('who goes first is drawn again for every Tic-tac-toe round', () => {
   }
 });
 
+test.each([['host', 'a'], ['other', 'b']] as const)('the choice %s holds for every round, without a draw', (first, id) => {
+  const room = roomForTwo({ first }, () => {
+    throw new Error('nothing to draw');
+  });
+  for (let round = 1; round <= 3; round++) {
+    room.start('a');
+    expect(ticTacToe(room)).toMatchObject({ round, turn: id, seats: [{ id, mark: 'X' }, { mark: 'O' }] });
+    room.act('a', { type: 'giveUp' });
+  }
+});
+
+test('the host changes who goes first between rounds, and the wait and the readiness stay', () => {
+  const room = roomForTwo({ first: 'host' });
+  room.start('a');
+  const changed = { ...room.view('a').settings, first: 'other' as const };
+  expect(() => room.changeSettings('a', changed, [])).toThrow('while a match or round is being played');
+  room.act('b', { type: 'giveUp' });
+  jest.advanceTimersByTime(5000);
+  expect(() => room.changeSettings('b', changed, [])).toThrow('Only the host');
+  room.changeSettings('a', changed, []);
+  for (const id of ['a', 'b']) {
+    expect(room.view(id)).toMatchObject({ settings: { first: 'other' }, msLeft: 10_000, players: [{ id: 'a' }, { id: 'b', ready: true }] });
+  }
+  jest.advanceTimersByTime(10_000);
+  expect(ticTacToe(room)).toMatchObject({ playing: true, round: 2, turn: 'b' });
+});
+
+test.each([['host', 'b'], ['other', 'c']] as const)('after the host has left, the choice %s counts for the new host', (first, id) => {
+  const room = roomForTwo({ first });
+  room.start('a');
+  room.leave('a');
+  room.join('c', 'c');
+  room.setReady('c', true);
+  room.start('b');
+  expect(ticTacToe(room)).toMatchObject({ playing: true, round: 2, turn: id });
+});
+
 test('the order of a card game stays the order of arrival', () => {
   const room = new Room('ABCDEF', 'poker', defaultSettings('poker'), () => {}, () => 1);
   ['a', 'b'].forEach((id) => room.join(id, id));

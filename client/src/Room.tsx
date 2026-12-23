@@ -9,8 +9,8 @@ import { Confirm, type Question } from './Confirm';
 import { LateArrivals } from './LateArrivals';
 import { Poker } from './Poker';
 import { Rules } from './Rules';
-import { SettingsFields } from './SettingsFields';
-import { settingsText } from './settingsText';
+import { FirstField, SettingsFields } from './SettingsFields';
+import { firstText, settingsText } from './settingsText';
 import { NextRound, type LiveRoom } from './Table';
 import { TicTacToe } from './TicTacToe';
 import { TienLen } from './TienLen';
@@ -120,8 +120,15 @@ export function Room({ room, run, leave }: { room: LiveRoom; run: Run; leave: ()
     act: (action: unknown) => run('act', action),
     bar,
   };
+  const { first } = room.settings;
   const nextRound = room.deadline !== null && (
-    <NextRound deadline={room.deadline} deal={you === hostId && !(forTwo && panelOpen) ? () => void run('start') : null} label={forTwo ? 'Start now' : undefined} />
+    <>
+      {/* The open panel shows it too. */}
+      {first && !panelOpen && (you === hostId
+        ? <FirstField settings={room.settings} disabled={changing} onChange={changeSettings} />
+        : <span className="goes-first">Who goes first: <b>{firstText(first, false)}</b></span>)}
+      <NextRound deadline={room.deadline} deal={you === hostId && !(forTwo && panelOpen) ? () => void run('start') : null} label={forTwo ? 'Start now' : undefined} />
+    </>
   );
   const panel = <RoomPanel room={room} run={run} nameOf={nameOf} changing={changing} changeSettings={changeSettings} />;
 
@@ -146,7 +153,7 @@ export function Room({ room, run, leave }: { room: LiveRoom; run: Run; leave: ()
         </>
       )}
       <dialog ref={rules} aria-label="Rules">
-        <p>{settingsText(room.game, room.settings)}</p>
+        <p>{settingsText(room)}</p>
         <Rules game={room.game} />
         <form method="dialog"><button className="primary">Close rules</button></form>
         {lateArrivals}
@@ -279,7 +286,7 @@ function RoomPanel({ room, run, nameOf, changing, changeSettings }: RoomPanelPro
 
   return (
     <section className="room-panel" aria-label="Room">
-      <header><h1>{title}{note && <small>{note}</small>}{you !== hostId && <small>{settingsText(room.game, room.settings)}</small>}</h1><span>{room.players.length} of {maxPlayers}</span></header>
+      <header><h1>{title}{note && <small>{note}</small>}{you !== hostId && <small>{settingsText(room)}</small>}</h1><span>{room.players.length} of {maxPlayers}</span></header>
       {you === hostId && (
         <div className="settings">
           <SettingsFields game={room.game} settings={room.settings} disabled={changing} onChange={changeSettings} />
