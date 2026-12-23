@@ -1,9 +1,9 @@
 import { useRef, useState, type ReactNode } from 'react';
-import { GAMES, type RoomView } from '@cards/engine';
+import { GAMES, type Card, type RoomView } from '@cards/engine';
 import type { Run } from './App';
 import { Avatar } from './Avatar';
-import { Blackjack } from './Blackjack';
-import { CardRow } from './Card';
+import { Blackjack, noteOf } from './Blackjack';
+import { Cards } from './Card';
 import { Poker } from './Poker';
 import { Rules } from './Rules';
 import { NextRound, type LiveRoom } from './Table';
@@ -13,8 +13,8 @@ import { useTurnSignal } from './turnSignal';
 export interface TableProps<View> {
   room: LiveRoom;
   table: View;
-  you: string;
   nameOf: (id: string) => string;
+  turnText: string;
   act: (action: unknown) => Promise<string | null>;
   bar: ReactNode;
 }
@@ -35,10 +35,11 @@ export function Room({ room, run, leave }: { room: LiveRoom; run: Run; leave: ()
       <button aria-label="Mute sound" aria-pressed={muted} title={muted ? 'Sound is off' : 'Sound is on'} onClick={toggleMuted}>{muted ? '🔇' : '🔊'}</button>
     </>
   );
+  const nameOf = (id: string) => room.players.find((p) => p.id === id)?.name ?? 'Player who left';
   const props = {
     room,
-    you,
-    nameOf: (id: string) => room.players.find((p) => p.id === id)?.name ?? 'Player who left',
+    nameOf,
+    turnText: table?.turn === you ? 'Your turn' : nameOf(table?.turn ?? '') + '’s turn',
     act: (action: unknown) => run('act', action),
     bar,
   };
@@ -52,7 +53,7 @@ export function Room({ room, run, leave }: { room: LiveRoom; run: Run; leave: ()
         <Blackjack {...props} table={table} nextRound={nextRound} />
       ) : (
         <>
-          <div className="felt"><RoomPanel room={room} run={run} nameOf={props.nameOf} /></div>
+          <div className="felt"><RoomPanel room={room} run={run} nameOf={nameOf} /></div>
           <footer className="dock">
             {bar}
             {room.deadline !== null && <div className="moves"><NextRound deadline={room.deadline} deal={null} /></div>}
@@ -69,6 +70,65 @@ export function Room({ room, run, leave }: { room: LiveRoom; run: Run; leave: ()
 
 const signed = (n: number) => (n > 0 ? '+' + n : String(n));
 
+interface CardLineProps {
+  label: string;
+  cards: (Card | null)[];
+  text?: string;
+}
+
+interface Row {
+  id: string;
+  place?: number;
+  delta?: number;
+  about?: string;
+  line?: CardLineProps;
+}
+
+/** What the panel shows of the round that just ended: a title, the cards everyone shared, and a row per seat. */
+function lastRound(table: RoomView['table'], nameOf: (id: string) => string): { title?: string; shared?: CardLineProps; rows: Row[] } {
+  if (table?.game === 'tienlen' && table.results) {
+    return {
+      title: `${nameOf(table.results[0].id)} wins round ${table.round}`,
+      rows: table.results.map(({ id, place, delta, note, cards }) => ({
+        id, place, delta, about: [id in table.points && table.points[id] + ' points', note].filter(Boolean).join(', '), line: { label: 'Cards left', cards },
+      })),
+    };
+  }
+  if (table?.game === 'blackjack' && table.final) {
+    const { dealer, dealerTotal, final } = table;
+    return {
+      title: final.winner ? nameOf(final.winner) + ' wins the match' : 'The match is a draw',
+      shared: { label: 'Dealer', cards: dealer, text: dealerTotal === null ? '' : dealerTotal + (dealerTotal > 21 ? ', bust' : '') },
+      rows: table.seats.map((s) => ({ id: s.id, about: s.chips + ' chips', line: { label: 'Hand', cards: s.cards, text: noteOf(s) } })),
+    };
+  }
+  if (table?.game === 'poker' && table.final) {
+    // Only a showdown names the hands. Without one, your own cards are still here, but nobody showed them.
+    const showdown = table.results?.some((r) => r.hand);
+    return {
+      title: nameOf(table.final.winner) + ' wins the match',
+      shared: { label: 'Table cards', cards: table.board },
+      rows: table.seats.map((s) => {
+        const win = table.results?.find((r) => r.id === s.id);
+        return {
+          id: s.id,
+          line: {
+            label: 'Hand',
+            cards: showdown && !s.folded ? s.cards ?? [] : [],
+            text: win && `Won ${win.won}` + (win.hand && ' with: ' + win.hand.toLowerCase()),
+          },
+        };
+      }),
+    };
+  }
+  return { rows: [] };
+}
+
+function CardLine({ label, cards, text }: CardLineProps) {
+  if (cards.length === 0 && !text) return null;
+  return <span className="held" role="group" aria-label={label}>{cards.length > 0 && <Cards cards={cards} />}{text}</span>;
+}
+
 function RoomPanel({ room, run, nameOf }: { room: RoomView; run: Run; nameOf: (id: string) => string }) {
   const [copied, setCopied] = useState(false);
   const [showLink, setShowLink] = useState(false);
@@ -78,13 +138,12 @@ function RoomPanel({ room, run, nameOf }: { room: RoomView; run: Run; nameOf: (i
   const hostName = room.players.find((p) => p.id === hostId)?.name;
   const [firstStart, laterStart] = hasMatches ? ['Start match', 'Start new match'] : ['Start round', 'Deal next round'];
   const startLabel = table ? laterStart : firstStart;
-  const results = table?.game === 'tienlen' ? table.results : null;
-  const points = table?.game === 'tienlen' ? table.points : {};
-  const poker = table?.game === 'poker' ? table : null;
-  const blackjack = table?.game === 'blackjack' ? table : null;
-  const final = poker?.final ?? blackjack?.final;
+  const { title = name + ' room', shared, rows: seated } = lastRound(table, nameOf);
   // A result can include players who left, and miss players who came during the round.
-  const rows = [...(results ?? []).map((r) => r.id), ...room.players.map((p) => p.id).filter((id) => !results?.some((r) => r.id === id))];
+  const rows: Row[] = [
+    ...seated.filter((row) => row.place || row.line?.cards.length || room.players.some((p) => p.id === row.id)),
+    ...room.players.filter((p) => !seated.some((row) => row.id === p.id)),
+  ];
   const link = location.origin + '/r/' + room.code;
   const hint = room.startBlocked
     ?? (you === hostId ? 'Everyone is ready.' : room.msLeft === null ? `Waiting for ${hostName} to deal.` : `${hostName} can deal sooner.`);
@@ -111,29 +170,24 @@ function RoomPanel({ room, run, nameOf }: { room: RoomView; run: Run; nameOf: (i
 
   return (
     <section className="room-panel" aria-label="Room">
-      <header><h1>{results ? `${nameOf(results[0].id)} wins round ${table!.round}` : final ? (final.winner ? nameOf(final.winner) + ' wins the match' : 'The match is a draw') : name + ' room'}</h1><span>{room.players.length} of {seats}</span></header>
+      <header><h1>{title}</h1><span>{room.players.length} of {seats}</span></header>
       <ul>
-        {rows.map((id) => {
+        {shared && shared.cards.length > 0 && <li><b>{shared.label}</b><CardLine {...shared} /></li>}
+        {rows.map(({ id, place, delta, about, line }) => {
           const p = room.players.find((player) => player.id === id);
-          const result = results?.find((r) => r.id === id);
-          const seat = blackjack?.seats.find((s) => s.id === id);
-          const win = poker?.results?.find((r) => r.id === id);
           return (
             <li key={id}>
-              {result && <b role="img" aria-label={'Place ' + result.place}>{result.place}</b>}
+              {place && <b role="img" aria-label={'Place ' + place}>{place}</b>}
               <Avatar name={nameOf(id)} />
               <span className="who">
                 <b>{nameOf(id)}</b>
-                <small>
-                  {[id === you && 'You', p && !p.connected && 'Reconnecting', id in points && points[id] + ' points', seat && seat.chips + ' chips', result?.note, win && `Won ${win.won}` + (win.hand && ' with: ' + win.hand.toLowerCase())].filter(Boolean).join(', ')}
-                </small>
+                <small>{[id === you && 'You', p && !p.connected && 'Reconnecting', about].filter(Boolean).join(', ')}</small>
               </span>
               <span className="end">
-                {result && <b className="delta">{signed(result.delta)}</b>}
+                {delta !== undefined && <b className="delta">{signed(delta)}</b>}
                 {p && (id === hostId ? <span className="host">★ Host</span> : <span className={p.ready ? '' : 'unready'}>{p.ready ? '✓ Ready' : 'Not ready'}</span>)}
               </span>
-              {result && result.cards.length > 0 && <span className="held" role="group" aria-label="Cards left"><CardRow cards={result.cards} /></span>}
-              {win?.hand && <span className="held" role="group" aria-label="Winning cards"><CardRow cards={[...poker!.seats.find((s) => s.id === id)!.cards!, ...poker!.board]} /></span>}
+              {line && <CardLine {...line} />}
             </li>
           );
         })}
@@ -148,7 +202,7 @@ function RoomPanel({ room, run, nameOf }: { room: RoomView; run: Run; nameOf: (i
           ? <button className="primary" disabled={room.startBlocked !== null} onClick={() => void run('start')}>{startLabel}</button>
           : <button className={me.ready ? '' : 'primary'} onClick={() => void run('ready', !me.ready)}>{me.ready ? 'I’m not ready' : 'I’m ready'}</button>}
         {showLink && <label>Copy this link<input readOnly autoFocus value={link} onFocus={(e) => e.target.select()} /></label>}
-        {hint && <p aria-live="polite">{hint}</p>}
+        <p aria-live="polite">{hint}</p>
       </footer>
     </section>
   );

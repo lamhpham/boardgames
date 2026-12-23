@@ -1,7 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { PokerView } from '@cards/engine';
 import { Card, Fan } from './Card';
-import { Chips } from './Chips';
+import { amountSlider, Chips } from './Chips';
 import type { MatchProps } from './Room';
 import { Table } from './Table';
 
@@ -19,7 +19,8 @@ function openCards({ out, folded, cards }: PokerSeat) {
   return cards ?? [null, null];
 }
 
-export function Poker({ room, table, you, nameOf, act, bar, nextRound }: MatchProps<PokerView>) {
+export function Poker({ room, table, nameOf, turnText, act, bar, nextRound }: MatchProps<PokerView>) {
+  const { you } = room;
   const { playing, board, blinds, results } = table;
   const me = table.seats.find((s) => s.id === you);
   const canAct = playing && me && !me.folded && me.chips > 0;
@@ -30,7 +31,7 @@ export function Poker({ room, table, you, nameOf, act, bar, nextRound }: MatchPr
       table={table}
       nameOf={nameOf}
       bar={bar}
-      status={!playing ? '' : table.turn === you ? 'Your turn' : nameOf(table.turn ?? '') + '’s turn'}
+      status={playing ? turnText : ''}
       seats={table.seats.map((s) => ({
         id: s.id,
         info: s.out ? '' : s.chips + ' chips',
@@ -57,29 +58,28 @@ export function Poker({ room, table, you, nameOf, act, bar, nextRound }: MatchPr
         </>
       }
       hand={me?.cards && me.cards.length > 0 && <Fan cards={me.cards} />}
-      moves={playing ? canAct && <Moves options={table.options} act={act} /> : nextRound}
+      moves={playing ? canAct && <Moves table={table} act={act} /> : nextRound}
     />
   );
 }
 
 /** Shown disabled between turns, so that the table keeps its size. */
-function Moves({ options, act }: { options: PokerView['options']; act: MatchProps<PokerView>['act'] }) {
+function Moves({ table, act }: { table: PokerView; act: MatchProps<PokerView>['act'] }) {
+  const { options, blinds } = table;
   const [wanted, setWanted] = useState(0);
   const { toCall, raise } = options ?? { toCall: 0, raise: null };
-  const to = raise ? Math.min(raise.max, Math.max(raise.min, wanted)) : 0;
-  const move = (action: unknown) => {
-    setWanted(0);
-    void act(action);
-  };
+  const { amount: to, slider } = amountSlider(raise ?? { min: 0, max: 0 }, blinds.big, wanted);
+  // Every turn starts from the minimum, also when the clock ended the last one.
+  useEffect(() => setWanted(0), [table.turn, table.board.length]);
 
   return (
     <>
-      <input type="range" aria-label="Raise to" disabled={!raise} min={raise?.min ?? 0} max={raise?.max ?? 0} value={to} onChange={(e) => setWanted(Number(e.target.value))} />
-      <button disabled={!options} onClick={() => move({ type: 'fold' })}>Fold</button>
-      <button className={raise ? '' : 'primary'} disabled={!options} onClick={() => move({ type: toCall ? 'call' : 'check' })}>
+      <input {...slider} aria-label="Raise to" disabled={!raise} onChange={(e) => setWanted(Number(e.target.value))} />
+      <button disabled={!options} onClick={() => void act({ type: 'fold' })}>Fold</button>
+      <button className={raise ? '' : 'primary'} disabled={!options} onClick={() => void act({ type: toCall ? 'call' : 'check' })}>
         {toCall ? 'Call ' + toCall : 'Check'}
       </button>
-      <button className="primary" disabled={!raise} onClick={() => move({ type: 'raise', to })}>
+      <button className="primary" disabled={!raise} onClick={() => void act({ type: 'raise', to })}>
         {!raise ? 'Raise' : to === raise.max ? 'All in ' + to : 'Raise to ' + to}
       </button>
     </>

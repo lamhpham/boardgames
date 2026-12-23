@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { BlackjackView } from '@cards/engine';
-import { CardRow, Fan } from './Card';
+import { Cards, Fan } from './Card';
+import { amountSlider } from './Chips';
 import type { MatchProps } from './Room';
 import { Table } from './Table';
 
@@ -8,20 +9,20 @@ type BlackjackSeat = BlackjackView['seats'][number];
 
 const OUTCOMES = { blackjack: 'blackjack wins', win: 'wins', push: 'push', lose: 'loses' };
 
-function noteOf({ cards, total, result }: BlackjackSeat) {
+export function noteOf({ cards, total, result }: BlackjackSeat) {
   if (cards.length === 0) return '';
   if (result) return total + ', ' + OUTCOMES[result.outcome] + (result.net ? ' ' + Math.abs(result.net) : '');
   return total > 21 ? total + ', bust' : 'Total ' + total;
 }
 
-export function Blackjack({ room, table, you, nameOf, act, bar, nextRound }: MatchProps<BlackjackView>) {
+export function Blackjack({ room, table, nameOf, turnText, act, bar, nextRound }: MatchProps<BlackjackView>) {
   // Kept here, so that the next round starts from the same bet.
   const [wanted, setWanted] = useState(0);
   const { playing, phase, dealer, dealerTotal } = table;
-  const me = table.seats.find((s) => s.id === you);
+  const me = table.seats.find((s) => s.id === room.you);
   let status = '';
   if (phase === 'betting') status = table.bets ? 'Place your bet' : 'Waiting for bets';
-  if (phase === 'acting') status = table.turn === you ? 'Your turn' : nameOf(table.turn ?? '') + '’s turn';
+  if (phase === 'acting') status = turnText;
 
   return (
     <Table
@@ -46,7 +47,7 @@ export function Blackjack({ room, table, you, nameOf, act, bar, nextRound }: Mat
         <>
           <small>Round {table.round} of {table.maxRounds}</small>
           <p>Dealer{dealerTotal !== null && ': ' + dealerTotal + (dealerTotal > 21 ? ', bust' : '')}</p>
-          {dealer.length > 0 && <CardRow cards={dealer} />}
+          {dealer.length > 0 && <Cards cards={dealer} />}
         </>
       }
       hand={me && me.cards.length > 0 && <Fan cards={me.cards} />}
@@ -67,10 +68,10 @@ interface MovesProps {
 function Moves({ table, me, wanted, setWanted, act }: MovesProps) {
   if (table.phase === 'betting') {
     const { min, max } = table.bets ?? { min: me.bet, max: me.bet };
-    const amount = Math.min(max, Math.max(min, wanted));
+    const { amount, slider } = amountSlider({ min, max }, min, wanted);
     return (
       <>
-        <input type="range" aria-label="Your bet" disabled={!table.bets} min={min} max={max} value={amount} onChange={(e) => setWanted(Number(e.target.value))} />
+        <input {...slider} aria-label="Your bet" disabled={!table.bets} onChange={(e) => setWanted(Number(e.target.value))} />
         <button className="primary" disabled={!table.bets} onClick={() => void act({ type: 'bet', amount })}>Bet {amount}</button>
       </>
     );

@@ -25,12 +25,8 @@ export function Card({ card, onClick, selected }: { card: CardId | null; onClick
   );
 }
 
-export function Cards({ cards }: { cards: (CardId | null)[] }) {
-  return <span className="cards">{cards.map((card, i) => <Card key={card ?? 'back' + i} card={card} />)}</span>;
-}
-
 /** Cards on one line, overlapping as much as the width needs. */
-export function CardRow({ cards }: { cards: (CardId | null)[] }) {
+export function Cards({ cards }: { cards: (CardId | null)[] }) {
   return (
     <span className="spread" style={{ '--n': cards.length } as CSSProperties}>
       {cards.map((card, i) => <Card key={card ?? 'back' + i} card={card} />)}
@@ -38,7 +34,7 @@ export function CardRow({ cards }: { cards: (CardId | null)[] }) {
   );
 }
 
-/** The viewer's Hand. With onToggle its cards can be selected. */
+/** Your own Hand. With onToggle its cards can be selected. */
 export function Fan({ cards, selected = [], onToggle }: { cards: CardId[]; selected?: CardId[]; onToggle?: (card: CardId) => void }) {
   const middle = (cards.length - 1) / 2;
   return (
