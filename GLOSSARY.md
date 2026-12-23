@@ -1,6 +1,6 @@
-# Card Games
+# Game Night
 
-Real-time card games that friends play together in a browser.
+Real-time card and board games that friends play together in a browser.
 
 ## Language
 
@@ -41,15 +41,15 @@ _Avoid_: Owner, admin, dealer
 ### Play
 
 **Game**:
-A set of rules that can be played in a **Room**: Tien Len, Blackjack or Poker.
+A set of rules that can be played in a **Room**: Tien Len, Blackjack, Poker, Tic-tac-toe or Battleship.
 _Avoid_: Mode, match
 
 **Round**:
-One play-through of a **Game**, from the deal to the result.
+One play-through of a **Game**, from the deal, the empty board or the placing of **Fleets** to the result.
 _Avoid_: Game, match, hand
 
 **Match**:
-A series of Blackjack or Poker **Rounds** in which every **Player** starts with the same number of **Chips**. Unless it is a **Solo Match**, it ends when one Player has Chips left. A Blackjack Match also ends when the dealer has won everyone's Chips or the **Host** ends it. Tien Len has no Match.
+A series of Blackjack or Poker **Rounds** in which every **Player** starts with the same number of **Chips**. Unless it is a **Solo Match**, it ends when one Player has Chips left. A Blackjack Match also ends when the dealer has won everyone's Chips or the **Host** ends it. The other Games have no Match.
 _Avoid_: Game, tournament, session
 
 **Solo Match**:
@@ -61,7 +61,7 @@ Play tokens that a **Player** bets during a **Match**. They have no money value.
 _Avoid_: Money, coins, points
 
 **Points**:
-The Tien Len score a **Player** builds up across **Rounds** while the **Room** is open.
+The Tien Len, Tic-tac-toe or Battleship score a **Player** builds up across **Rounds** while the **Room** is open.
 _Avoid_: Chips
 
 **Eliminated**:
@@ -69,9 +69,25 @@ Out of the current **Match**, by running out of **Chips** or losing the seat.
 _Avoid_: Dead, bust
 
 **Response Time**:
-How long a **Player** has for each turn and each Blackjack bet, chosen by the **Host**. It can be without limit.
+How long a **Player** has for each turn and each Blackjack bet, chosen by the **Host**. It can be without limit. It does not cover placing a **Fleet**.
 _Avoid_: Turn time, time limit
 
 **Hand**:
 The cards a **Player** holds during a **Round**.
 _Avoid_: Deck, round
+
+**Tic-tac-toe**:
+The **Game** known in Vietnam as cờ caro: two **Players** take turns to put a **Mark** on a 15×15 board, and five in a row wins.
+_Avoid_: Caro, Gomoku, noughts and crosses
+
+**Mark**:
+The X or O that a **Player** puts on a square in Tic-tac-toe.
+_Avoid_: Piece, stone, token
+
+**Fleet**:
+The five ships a **Player** hides on their own grid in Battleship.
+_Avoid_: Navy, pieces
+
+**Shot**:
+One Battleship attack on a square of the other **Player**'s grid. It is a hit or a miss.
+_Avoid_: Move, bomb

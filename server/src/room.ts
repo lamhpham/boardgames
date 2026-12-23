@@ -1,5 +1,5 @@
 import { randomInt } from 'node:crypto';
-import { DEAL_SECONDS, DECK, field, GAMES, playersOver, REQUEST_SECONDS, RESPONSE_SECONDS, RESPONSE_TEXT, RuleError, type GameId, type RequestState, type RoomView, type Settings, type Table, type TableView } from '@cards/engine';
+import { DEAL_SECONDS, DECK, field, FIRST_CHOICES, GAMES, isForTwo, playersOver, REQUEST_SECONDS, RESPONSE_SECONDS, RESPONSE_TEXT, RuleError, type Chance, type GameId, type RequestState, type RoomView, type Settings, type Table, type TableView } from '@cards/engine';
 
 export const RECONNECT_MS = 30_000;
 
@@ -27,12 +27,23 @@ export function parseSettings(game: GameId, payload: unknown): Settings {
   const { minPlayers, seats } = GAMES[game];
   const maxPlayers = field(payload, 'maxPlayers');
   if (typeof maxPlayers !== 'number' || !Number.isInteger(maxPlayers) || maxPlayers < minPlayers || maxPlayers > seats) {
-    throw new RuleError(`Choose from ${minPlayers} to ${seats} players.`);
+    throw new RuleError(isForTwo(game) ? 'This game is for exactly 2 players.' : `Choose from ${minPlayers} to ${seats} players.`);
   }
   const wanted = field(payload, 'responseSeconds');
   const responseSeconds = RESPONSE_SECONDS.find((seconds) => seconds === wanted);
   if (responseSeconds === undefined) throw new RuleError(`Choose a response time of ${RESPONSE_TEXT}.`);
-  return { maxPlayers, responseSeconds };
+  const settings: Settings = { maxPlayers, responseSeconds };
+  if (isForTwo(game)) {
+    const first = FIRST_CHOICES.find((choice) => choice === field(payload, 'first'));
+    if (!first) throw new RuleError('Choose who goes first: random, the host or the other player.');
+    settings.first = first;
+  }
+  if (game === 'battleship') {
+    const shootAgain = field(payload, 'shootAgain');
+    if (typeof shootAgain !== 'boolean') throw new RuleError('Choose whether a hit lets a player shoot again.');
+    settings.shootAgain = shootAgain;
+  }
+  return settings;
 }
 
 export class Room {
@@ -53,8 +64,10 @@ export class Room {
     private settings: Settings,
     /** Called after every change. The room is finished once it has no players. */
     private readonly onChange: (room: Room) => void,
+    /** Cryptographic, because a guessable one would give away what a table hides. Tests pass a fixed one. */
+    private readonly chance: Chance = (limit) => randomInt(limit),
   ) {
-    this.table = GAMES[game].create();
+    this.table = GAMES[game].create(chance);
   }
 
   join(id: string, name: string) {
@@ -190,6 +203,15 @@ export class Room {
     player.request = null;
   }
 
+  /** The order of arrival. In a Game for two, the settings and the host of this moment decide who goes first. */
+  private order() {
+    const ids = this.players.map((p) => p.id);
+    if (!isForTwo(this.game)) return ids;
+    const { first } = this.settings;
+    const others = ids.filter((id) => id !== this.hostId);
+    return first === 'host' || (first === 'random' && this.chance(2) === 0) ? [this.hostId, ...others] : [...others, this.hostId];
+  }
+
   private deal() {
     for (const player of this.players) {
       if (player.request?.state !== 'accepted') continue;
@@ -198,7 +220,7 @@ export class Room {
       // Like everyone else in the match, they need not say it again for the next one.
       player.ready = true;
     }
-    this.table.start(this.players.map((p) => p.id), shuffledDeck());
+    this.table.start(this.order(), shuffledDeck(), this.settings);
     this.hasStarted = true;
     this.changed();
   }
@@ -210,9 +232,9 @@ export class Room {
       this.stopClock();
       this.dealDue = false;
       if (this.table.playing && this.players.length) {
-        const { responseSeconds } = this.settings;
-        if (responseSeconds !== null) {
-          this.runClock(responseSeconds, () => {
+        const { stepSeconds = this.settings.responseSeconds } = this.table;
+        if (stepSeconds !== null) {
+          this.runClock(stepSeconds, () => {
             this.table.timeout();
             this.changed();
           });

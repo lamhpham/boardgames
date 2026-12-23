@@ -12,6 +12,7 @@ I want to play card games online with my friends in real time. Existing sites su
 
 A website where a **Player** creates a **Private Room** for Tien Len, Blackjack or Poker and shares its **Room Code** or invite link. Friends join without an account, each with a random name. The server runs the rules, keeps every **Hand** secret, limits each turn to the Response Time the **Host** chose, and holds a dropped Player's seat for 30 seconds.
 
+Tic-tac-toe and Battleship, two Games for exactly two Players without cards, were added later. Their stories and rules are in https://github.com/lamhpham/boardgames/issues/31. The decisions below cover them where they name them.
 ## User Stories
 
 ### Rooms
@@ -30,7 +31,7 @@ A website where a **Player** creates a **Private Room** for Tien Len, Blackjack 
 12. As a Player, I want to leave a Room, with a warning during play, so that I do not lose my seat by accident.
 13. As a Player, I want the Host role to pass to the next connected Player when the Host leaves or times out, so that the Room can go on.
 
-The Host also chooses the maximum number of Players and the Response Time when creating a Room, and can change both while nothing is being played. Stories for this are in https://github.com/lamhpham/boardgames/issues/22.
+The Host also chooses the maximum number of Players and the Response Time when creating a Room, and can change both while nothing is being played. Stories for this are in https://github.com/lamhpham/boardgames/issues/22. In Tic-tac-toe and Battleship the Host chooses who goes first in place of the maximum, and in Battleship also whether a hit lets a Player shoot again.
 
 ### Turns and connection
 
@@ -92,12 +93,13 @@ One Player can also play a Solo Match, until they run out of Chips and the deale
 
   ```ts
   interface Table<View> {
-    readonly playing: boolean;      // from the deal until the result
+    readonly playing: boolean;      // from the start of a round until its result
     readonly matchActive: boolean;  // an unfinished match, also between rounds
     readonly step: number;          // changes when the turn clock must restart
-    start(ids: string[], deck: Card[]): void;
+    readonly stepSeconds?: number;  // its own limit for this step
+    start(ids: string[], deck: Card[], settings: Settings): void; // the Room settings of that moment
     act(id: string, action: unknown): void;
-    timeout(): void;                // plays the safe automatic move
+    timeout(): void;                // what the rules say when time runs out
     leave(id: string): void;
     readonly lateArrivals?: {       // only in Blackjack
       canAdd(id: string): boolean;  // may this person join the active match
@@ -108,14 +110,18 @@ One Player can also play a Solo Match, until they run out of Chips and the deale
   }
   ```
 
-- **The server decides everything.** Clients send intentions, and each Player receives only their own view. The server shuffles with a cryptographic random source.
-- **Client messages:** create, join, leave, ready, settings, start, end match, answer and act. Create carries the Game and the Room settings, settings carries both new values and the Players the Host agreed to remove, and answer carries a Late Arrival's id and whether the Host accepts. Each is answered with an error message or nothing. The server sends an identity on connection and a full Room view after every change.
+- **Games for two.** Tic-tac-toe and Battleship share their Points, giving up, leaving and result through one base class. The Room passes the Players in playing order, and works out who goes first from the settings and the Host at the moment a Round starts. In the card games that order is the order of arrival.
+- **The server decides everything.** Clients send intentions, and each Player receives only their own view. The server shuffles with a cryptographic random source, and gives every table one when it creates it. Tests pass a fixed one.
+- **Client messages:** create, join, leave, ready, settings, start, end match, answer and act. Create carries the Game and the Room settings, settings carries every new value and the Players the Host agreed to remove, and answer carries a Late Arrival's id and whether the Host accepts. Each is answered with an error message or nothing. The server sends an identity on connection and a full Room view after every change.
 - **Identity:** the browser keeps a secret token, which it makes itself or, where it cannot, gets from the server. The public id and random name are derived from it, so the server stores no accounts.
-- **Room settings:** maximum Players, from the Game's minimum (1 for Blackjack, 2 for the others) to its limit, and Response Time, which is 10, 20 or 30 seconds or no limit. The defaults are the Game's limit and 20 seconds. The Host chooses them when creating the Room and can change them while no Match is active and no Round is being played. In Tien Len that includes the wait between Rounds, and the wait carries on. A change keeps everyone's readiness, and a maximum below the number of seated Players removes the newest arrivals, never the Host, until the Room fits. The Host confirms their names first, and the server refuses the change if other Players would go. Removal has the same effect as leaving, and a removed Player is told why, at the next connection within an hour if they were offline. The server checks the values and that the sender is the Host, and the Room view shows them to everyone.
-- **Clock:** the Response Time covers each turn and each Blackjack bet. With no limit no turn clock runs, and a connected Player is waited for however long it takes. A lost seat is still freed after 30 seconds, and the next Round is still dealt after 15 seconds. Automatic moves are: pass, or the lowest card when leading (Tien Len); the minimum bet, then stand (Blackjack); check, or else fold (Poker).
-- **Leaving:** pressing Leave acts at once and disconnection acts after 30 seconds. The Player places last in Tien Len and is Eliminated in Blackjack and Poker. Chips already in a Poker pot stay there.
-- **Rooms:** one Game per Room, with at most 4 seats for Tien Len and 6 for the others, or fewer if the Host chose so. A Room closes when it has no Players.
-- **Starting Rounds:** the Host starts the first Round in a Room and the first of each Match. Later Rounds are dealt 15 seconds after the last one ends, or sooner by the Host. Readiness is needed only when no Match is in progress; a Tien Len Round that is due waits for it.
+- **Room settings:** maximum Players, from the Game's minimum (1 for Blackjack, 2 for the others) to its limit (always 2 in Tic-tac-toe and Battleship, where the Host is not asked), and Response Time, which is 10, 20 or 30 seconds or no limit. Tic-tac-toe and Battleship also have who goes first: random, drawn again for every Round, the Host, or the other Player. Battleship also has whether a hit lets a Player shoot again. The defaults are the Game's limit, 20 seconds, random and shooting again. The Host chooses them when creating the Room and can change them while no Match is active and no Round is being played. In the Games without a Match that includes the wait between Rounds, and the wait carries on. A change keeps everyone's readiness, and a maximum below the number of seated Players removes the newest arrivals, never the Host, until the Room fits. The Host confirms their names first, and the server refuses the change if other Players would go. Removal has the same effect as leaving, and a removed Player is told why, at the next connection within an hour if they were offline. The server checks the values and that the sender is the Host, and the Room view shows them to everyone.
+- **Clock:** the Response Time covers each turn and each Blackjack bet. With no limit no turn clock runs, and a connected Player is waited for however long it takes. A lost seat is still freed after 30 seconds, and the next Round is still dealt after 15 seconds. Automatic moves are: pass, or the lowest card when leading (Tien Len); the minimum bet, then stand (Blackjack); check, or else fold (Poker). In Tic-tac-toe, running out of time loses the Round, and in Battleship it fires a random Shot at a free square. The Response Time starts again after every Shot. A table can name its own number of seconds for a step: placing a Battleship Fleet takes at most 60, whatever the Response Time, and one Player being ready does not restart them. When they end, a Fleet with touching ships is placed at random and any other stays.
+- **Leaving:** pressing Leave acts at once and disconnection acts after 30 seconds. The Player places last in Tien Len, loses the Round in Tic-tac-toe and Battleship, and is Eliminated in Blackjack and Poker. Chips already in a Poker pot stay there.
+- **Rooms:** one Game per Room, with 2 seats for Tic-tac-toe and Battleship, at most 4 for Tien Len and 6 for the others, or fewer if the Host chose so. A Room closes when it has no Players.
+- **Starting Rounds:** the Host starts the first Round in a Room and the first of each Match. Later Rounds are dealt 15 seconds after the last one ends, or sooner by the Host. Readiness is needed only when no Match is in progress; in the Games without a Match, a Round that is due waits for it.
+- **Battleship Fleets:** the client sends the whole Fleet after each move or turn of a ship, so the server always has the latest one. Ships that touch are accepted until the Player is ready, and any other wrong Fleet is refused. Until the result, a Player's view holds only their own Fleet and the other one's sunk ships. After it, it holds both.
+- **Battleship Shots:** a miss passes the turn. A hit gives another one, unless the Host has switched that off, and then every Shot passes it. A random Shot follows the same rule. A Shot out of turn, off the grid or at a square already shot is refused. The Round ends as soon as a Fleet is sunk. The view lists the Shots of both Players in the order they were fired, each with hit or miss, so a client knows a new one by its place at the end. In the client, every Shot needs a second press on the same square or the button.
+- **Battleship effects:** the client animates only a Shot that arrives while it is connected. The Shots in the first view of a connection, also after a reload or a reconnection, are drawn in their final state. The effects of a Shot take about 2 seconds, and only the result of a Round waits for them, with everything that would give it away: the Points, the ships that were not sunk and the next Round. The 15 seconds on the server do not wait. The clock and the moves never do. With reduced motion there are no effects, and the final state shows at once.
 - **Tien Len instant win:** each other Player pays the winner the last-place amount. The source rules do not cover this.
 - **Tien Len late chop:** before a trick that four pairs in a row could beat closes, each passed Player with at least 8 cards who has not passed on that exact top play gets one turn to chop or pass, unless the play leaves one Player in the Round, which ends it at once. It depends only on public facts, so the pause does not reveal a bomb.
 - **Blackjack ending:** a Match is a Solo Match while only one Player has ever played in it, and goes on until that Player runs out of Chips, which the dealer wins, or leaves, which has no winner. Any other Match ends when one Player has Chips left, and that Player wins. If nobody has Chips left, the dealer wins. A Player also wins when everyone else leaves, and their undecided bet is returned. If their Hand is already over 21 the bet is lost, and if those were their last Chips, the dealer wins.
@@ -133,7 +139,7 @@ One Player can also play a Solo Match, until they run out of Chips and the deale
 - **Seam 2, the table interface:** a known deck, then moves, then the view. Covers the rules, which are too many and too dependent on exact cards to test through the network.
 - Both seams exist in the prototype. Room timing (30-second seats, each Response Time and no limit) is tested on the Room itself with fake timers, because waiting in real time would be slow.
 - Small rule functions, such as Hand ranking, side pots and set recognition, have table-driven tests.
-- Random play-throughs check that Tien Len Rounds and Poker Matches always end, and that Poker never creates or loses Chips when nobody leaves.
+- Random play-throughs check that Tien Len, Tic-tac-toe and Battleship Rounds and Poker Matches always end, and that Poker never creates or loses Chips when nobody leaves.
 - The client has no automated tests. It was checked by hand with Playwright.
 
 ## Out of Scope

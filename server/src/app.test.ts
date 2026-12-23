@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { createConnection, type AddressInfo } from 'node:net';
-import { defaultSettings, type GameId, type RoomView } from '@cards/engine';
+import { defaultSettings, shipSquares, type GameId, type RoomView, type Ship } from '@cards/engine';
 import { io as connect, type Socket } from 'socket.io-client';
 import { createApp } from './app';
 import type { Identity } from './identity';
@@ -307,4 +307,168 @@ test('only the host can end a match early, and only in Blackjack', async () => {
     }
     expect(await host.send('endMatch')).toBe('No match is being played.');
   }
+});
+
+test('two players play a Tic-tac-toe round to the end, and a third is told that the room is full', async () => {
+  const [a, b, third] = [await player(), await player(), await player()];
+  expect(await a.send('create', choice('tictactoe'))).toBeNull();
+  const { code, settings } = a.state.room!;
+  expect(settings).toEqual({ maxPlayers: 2, responseSeconds: 20, first: 'random' });
+  expect(await b.send('join', code)).toBeNull();
+  expect(await third.send('join', code)).toBe('This room is full.');
+  await b.send('ready', true);
+  expect(await a.send('start')).toBeNull();
+
+  const table = () => {
+    const { table } = a.state.room!;
+    if (table?.game !== 'tictactoe') throw new Error('wrong game');
+    return table;
+  };
+  // Anyone may go first, because the server draws it.
+  const [x, o] = table().seats[0].id === a.me.id ? [a, b] : [b, a];
+  expect(await o.send('act', { type: 'place', square: 0 })).toBe('It is not your turn.');
+  for (const column of [0, 1, 2, 3]) {
+    expect(await x.send('act', { type: 'place', square: column })).toBeNull();
+    expect(await o.send('act', { type: 'place', square: 30 + column })).toBeNull();
+  }
+  expect(await x.send('act', { type: 'place', square: 4 })).toBeNull();
+  // Answered after the result was broadcast, so both have it.
+  await Promise.all([a.send('ready', true), b.send('ready', true)]);
+  expect(table()).toMatchObject({ playing: false, result: { winner: x.me.id, reason: 'line' }, points: { [x.me.id]: 1, [o.me.id]: 0 } });
+  expect(b.state.room!.table).toEqual(table());
+});
+
+test('the host chooses who goes first in Tic-tac-toe, both see it, and a missing or invalid choice is refused', async () => {
+  const [host, friend] = [await player(), await player()];
+  const wrong = [undefined, null, 'guest', 0, ['host']];
+  const refusal = 'Choose who goes first: random, the host or the other player.';
+  for (const first of wrong) expect(await host.send('create', { ...choice('tictactoe'), first })).toBe(refusal);
+  expect(host.state.room).toBeNull();
+  expect(await host.send('create', { ...choice('tictactoe'), first: 'other' })).toBeNull();
+  expect(await friend.send('join', host.state.room!.code)).toBeNull();
+  await friend.send('ready', true);
+
+  const settings = { maxPlayers: 2, responseSeconds: 20 };
+  for (const first of wrong) expect(await host.send('settings', { ...settings, first })).toBe(refusal);
+  expect(await friend.send('settings', { ...settings, first: 'host' })).toBe('Only the host can change the settings.');
+  for (const { state } of [host, friend]) expect(state.room!.settings).toEqual({ ...settings, first: 'other' });
+
+  expect(await host.send('start')).toBeNull();
+  expect(host.state.room!.table).toMatchObject({ turn: friend.me.id });
+  expect(await friend.send('act', { type: 'giveUp' })).toBeNull();
+  expect(await host.send('settings', { ...settings, first: 'host' })).toBeNull();
+  // Answered after the change was broadcast, so the friend has it too.
+  await friend.send('ready', true);
+  expect(friend.state.room!.settings).toEqual({ ...settings, first: 'host' });
+  expect(await host.send('start')).toBeNull();
+  expect(host.state.room!.table).toMatchObject({ turn: host.me.id });
+
+  const cards = await player();
+  expect(await cards.send('create', { ...choice('poker'), first: 'host' })).toBeNull();
+  expect(cards.state.room!.settings).toEqual({ maxPlayers: 6, responseSeconds: 20 });
+});
+
+test('the host chooses the settings of a Battleship room, both see them, and missing or invalid ones are refused', async () => {
+  const [host, friend] = [await player(), await player()];
+  const settings = { maxPlayers: 2, responseSeconds: 20, first: 'random', shootAgain: true };
+  expect(choice('battleship')).toEqual({ game: 'battleship', ...settings });
+  const wrong: [object, string][] = [
+    ...[undefined, null, 'guest'].map((first): [object, string] => [{ first }, 'Choose who goes first: random, the host or the other player.']),
+    ...[undefined, null, 'true', 1].map((shootAgain): [object, string] => [{ shootAgain }, 'Choose whether a hit lets a player shoot again.']),
+  ];
+  for (const [part, refusal] of wrong) expect(await host.send('create', { ...choice('battleship'), ...part })).toBe(refusal);
+  expect(host.state.room).toBeNull();
+  expect(await host.send('create', { ...choice('battleship'), shootAgain: false })).toBeNull();
+  expect(await friend.send('join', host.state.room!.code)).toBeNull();
+
+  for (const [part, refusal] of wrong) expect(await host.send('settings', { ...settings, ...part })).toBe(refusal);
+  expect(await friend.send('settings', settings)).toBe('Only the host can change the settings.');
+  for (const { state } of [host, friend]) expect(state.room!.settings).toEqual({ ...settings, shootAgain: false });
+
+  expect(await host.send('settings', { ...settings, first: 'other' })).toBeNull();
+  // Answered after the change was broadcast, so the friend has it too.
+  await friend.send('ready', true);
+  expect(friend.state.room!.settings).toEqual({ ...settings, first: 'other' });
+
+  const other = await player();
+  expect(await other.send('create', { ...choice('tictactoe'), shootAgain: true })).toBeNull();
+  expect(other.state.room!.settings).toEqual({ maxPlayers: 2, responseSeconds: 20, first: 'random' });
+});
+
+test('a Tic-tac-toe room is for exactly two', async () => {
+  const a = await player();
+  for (const maxPlayers of [undefined, 1, 3, 4]) {
+    expect(await a.send('create', { ...choice('tictactoe'), maxPlayers })).toBe('This game is for exactly 2 players.');
+  }
+  expect(a.state.room).toBeNull();
+  expect(await a.send('create', { ...choice('tictactoe'), responseSeconds: 15 })).toMatch('Choose a response time');
+});
+
+/** Two Players in a Battleship Round, who place their Fleets. */
+async function fleetPair() {
+  const [a, b] = [await player(), await player()];
+  expect(await a.send('create', choice('battleship'))).toBeNull();
+  expect(await b.send('join', a.state.room!.code)).toBeNull();
+  await b.send('ready', true);
+  expect(await a.send('start')).toBeNull();
+  // Answered after the start was broadcast, so b has it too.
+  await b.send('ready', true);
+  const table = ({ state }: typeof a) => {
+    const { table } = state.room!;
+    if (table?.game !== 'battleship') throw new Error('wrong game');
+    return table;
+  };
+  return { a, b, table };
+}
+
+test('two players place their Fleets, and each gets only their own until the round is over', async () => {
+  const { a, b, table } = await fleetPair();
+  for (const p of [a, b]) expect(Object.keys(table(p).fleets)).toEqual([p.me.id]);
+
+  const fleet = table(a).fleets[a.me.id];
+  // Both on the first square, so they touch wherever the others are.
+  const touching = fleet.map((ship) => (ship.length === 3 ? { ...ship, square: 0 } : ship));
+  expect(await a.send('act', { type: 'arrange', fleet: touching })).toBeNull();
+  expect(await a.send('act', { type: 'ready' })).toBe('Ships cannot touch, not even diagonally.');
+  expect(await a.send('act', { type: 'arrange', fleet: fleet.slice(1) })).toBe('A fleet has five ships, of 5, 4, 3, 3 and 2 squares.');
+  expect(table(a).fleets[a.me.id]).toEqual(touching);
+  expect(await a.send('act', { type: 'arrange', fleet })).toBeNull();
+  for (const p of [a, b]) expect(await p.send('act', { type: 'ready' })).toBeNull();
+  await a.send('ready', true);
+  for (const p of [a, b]) {
+    expect(table(p)).toMatchObject({ playing: true, placing: false });
+    expect(Object.keys(table(p).fleets)).toEqual([p.me.id]);
+  }
+
+  expect(await b.send('act', { type: 'giveUp' })).toBeNull();
+  await a.send('ready', true);
+  expect(table(a)).toMatchObject({ result: { winner: a.me.id, reason: 'gaveUp' }, points: { [a.me.id]: 1, [b.me.id]: 0 } });
+  expect(table(a).fleets).toEqual(table(b).fleets);
+  expect(table(a).fleets[a.me.id]).toEqual(fleet);
+});
+
+test('two players shoot until a Fleet is sunk, and each sees only the sunk ships of the other', async () => {
+  const { a, b, table } = await fleetPair();
+  for (const p of [a, b]) expect(await p.send('act', { type: 'ready' })).toBeNull();
+  await a.send('ready', true);
+  // Anyone may go first, because the server draws it.
+  const [first, second] = table(a).turn === a.me.id ? [a, b] : [b, a];
+  const fleet = table(second).fleets[second.me.id];
+  const [last, ...ships] = fleet;
+  expect(await second.send('act', { type: 'fire', square: 0 })).toBe('It is not your turn.');
+
+  const sunk: Ship[] = [];
+  for (const ship of [...ships, last]) {
+    // The view before the last Shot at each ship says nothing about where it is.
+    expect(table(first).fleets[second.me.id] ?? []).toEqual(fleet.filter((s) => sunk.includes(s)));
+    expect(Object.keys(table(second).fleets)).toEqual([second.me.id]);
+    for (const square of shipSquares(ship)) expect(await first.send('act', { type: 'fire', square })).toBeNull();
+    sunk.push(ship);
+  }
+  // Answered after the result was broadcast, so both have it.
+  await Promise.all([a.send('ready', true), b.send('ready', true)]);
+  expect(table(second)).toEqual(table(first));
+  expect(table(first)).toMatchObject({ playing: false, result: { winner: first.me.id, reason: 'sunk' }, points: { [first.me.id]: 1, [second.me.id]: 0 } });
+  expect(table(first).fleets[second.me.id]).toEqual(fleet);
+  expect(Object.keys(table(first).fleets)).toHaveLength(2);
 });

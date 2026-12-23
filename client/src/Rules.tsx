@@ -1,6 +1,8 @@
-import { REQUEST_SECONDS, RESPONSE_TEXT, type GameId } from '@cards/engine';
+import { PLACING_SECONDS, REQUEST_SECONDS, RESPONSE_TEXT, type GameId } from '@cards/engine';
 
 const MATCH_DEAL = 'The host starts each match. After that, the next round is dealt 15 seconds after the last result. The host can deal sooner.';
+
+const ROUND_STARTS = 'The host starts the first round. The next ones start 15 seconds after the last result, once there are two players and everyone but the host is ready. The host can start sooner.';
 
 const MATCH_CHANGES = 'before the first match and after a match ends';
 
@@ -44,6 +46,31 @@ const RULES: Record<GameId, string[]> = {
     'You are eliminated when you run out of chips. The last player left wins the match.',
     settingsRule('every turn', MATCH_CHANGES),
     MATCH_DEAL,
+  ],
+  tictactoe: [
+    'Two players take turns to put a mark on a board of 15×15 squares. Whoever goes first plays X.',
+    'Five or more in a row win: across, down or diagonally. It does not matter whether the ends are blocked.',
+    'If the board is full and nobody has a line, the round is a draw.',
+    'A win gives 1 point. A draw gives none.',
+    'You lose the round if your time runs out, if you give up, if you leave, or after 30 seconds without a connection.',
+    'With a mouse, click a square to place your mark. On a touch screen, tap a square to see your mark there, then tap it again or press the button below the board.',
+    'The host chooses who goes first: the host, the other player, or random, which is drawn again for every round.',
+    `The host also chooses the response time: ${RESPONSE_TEXT}. The host can change both before the first round and between rounds. With no limit, a connected player is waited for however long it takes.`,
+    ROUND_STARTS,
+  ],
+  battleship: [
+    'Two players each hide five ships on their own sea of 10×10 squares: a carrier (5 squares), a battleship (4), a cruiser (3), a submarine (3) and a destroyer (2).',
+    'Ships may not touch, not even diagonally. Ships that touch are red.',
+    'Your ships start in random places. Drag a ship to move it and tap it to turn it. With a keyboard, use the arrow keys and Enter. “Random” places them all again.',
+    `You both have ${PLACING_SECONDS} seconds to place your ships, whatever the response time. “Ready” locks your fleet. If time runs out, your ships stay where they are, but if some touch, all of them are placed at random.`,
+    'Then you take turns to shoot at the other sea. Choose a square, then press it again or use the “Fire” button. A miss passes the turn. A hit lets you shoot again, unless the host has switched that off.',
+    'You see a whole ship once you have sunk it. The squares around it are not marked, but no other ship can be there.',
+    'If time runs out on your turn, a random shot is fired for you.',
+    'Whoever sinks the whole other fleet first wins. A win gives 1 point.',
+    'You lose the round if you give up, if you leave, or after 30 seconds without a connection. After the round you see both fleets.',
+    'The host chooses who goes first once the ships are placed: the host, the other player, or random, which is drawn again for every round.',
+    `The host also chooses whether a hit lets you shoot again, and the response time: ${RESPONSE_TEXT}. The host can change all three before the first round and between rounds. The response time covers every turn after the ships are placed.`,
+    ROUND_STARTS,
   ],
 };
 

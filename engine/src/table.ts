@@ -14,18 +14,38 @@ export const DEAL_SECONDS = 15;
 export const REQUEST_SECONDS = 10;
 export const START_CHIPS = 1000;
 
+/** Who goes first in a Game for two. "other" is the Player who is not the Host. */
+export const FIRST_CHOICES = ['random', 'host', 'other'] as const;
+export type First = (typeof FIRST_CHOICES)[number];
+
+/** What the Host chooses for a Room. The optional ones exist only in the Games that need them. */
+export interface Settings {
+  maxPlayers: number;
+  /** For each turn and each Blackjack bet. null is no limit. */
+  responseSeconds: (typeof RESPONSE_SECONDS)[number];
+  /** Only in a Game for two. Random is drawn again for every Round. */
+  first?: First;
+  /** Only in Battleship: a hit gives another turn. */
+  shootAgain?: boolean;
+}
+
+/** Draws a whole number from 0 up to, but not including, the limit. The server's must be unpredictable. */
+export type Chance = (limit: number) => number;
+
 /** What a room needs from a game. A table lives as long as its room and does no I/O. */
 export interface Table<View = unknown> {
-  /** True from the deal until the result. */
+  /** True from the start of a round until its result. */
   readonly playing: boolean;
   /** True while a match is unfinished, including between its rounds. */
   readonly matchActive: boolean;
   /** Changes whenever the turn clock must restart. */
   readonly step: number;
-  /** Starts the next round. The ids are ignored while a match is active. */
-  start(ids: string[], deck: Card[]): void;
+  /** The table's own limit for the current step. Without it, the Response Time applies. */
+  readonly stepSeconds?: number;
+  /** Starts the next round, with the settings of that moment. The ids are ignored while a match is active. */
+  start(ids: string[], deck: Card[], settings: Settings): void;
   act(id: string, action: unknown): void;
-  /** Plays the safe automatic move for whoever ran out of time. */
+  /** The time for this step is over. The rules of the game decide what happens, such as an automatic move or a lost round. */
   timeout(): void;
   leave(id: string): void;
   /** Only games that let late arrivals into an active match have it. */

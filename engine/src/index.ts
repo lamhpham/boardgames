@@ -1,31 +1,48 @@
+import { BattleshipTable, columnOf, isSunk, PLACING_SECONDS, rowOf, SEA_SIZE, shipSquares, touchingShips, type BattleshipView, type Ship, type Shot } from './battleship';
 import { BlackjackTable, type BlackjackResult, type BlackjackView } from './blackjack';
 import { PokerTable, type PokerView } from './poker';
-import type { RESPONSE_SECONDS, Table } from './table';
+import type { DuelResult } from './duel';
+import type { Chance, Settings, Table } from './table';
+import { BOARD_SIZE, TicTacToeTable, type Mark, type TicTacToeView } from './ticTacToe';
 import { isFourPairChop, TienLenTable, type TienLenView } from './tienLen';
 
 export * from './cards';
 export * from './table';
-export { isFourPairChop };
-export type { BlackjackResult, BlackjackView, PokerView, TienLenView };
+export { BOARD_SIZE, columnOf, isFourPairChop, isSunk, PLACING_SECONDS, rowOf, SEA_SIZE, shipSquares, touchingShips };
+export type { BattleshipView, BlackjackResult, BlackjackView, DuelResult, Mark, PokerView, Ship, Shot, TicTacToeView, TienLenView };
 
-export type TableView = TienLenView | BlackjackView | PokerView;
+export type CardTableView = TienLenView | BlackjackView | PokerView;
+export type TableView = CardTableView | TicTacToeView | BattleshipView;
 
-/** Without matches, rounds simply go on while the room is open. A Room seats between minPlayers and seats. */
-export const GAMES = {
-  tienlen: { name: 'Tien Len', minPlayers: 2, seats: 4, hasMatches: false, create: (): Table<TableView> => new TienLenTable() },
-  blackjack: { name: 'Blackjack', minPlayers: 1, seats: 6, hasMatches: true, create: (): Table<TableView> => new BlackjackTable() },
-  poker: { name: 'Poker', minPlayers: 2, seats: 6, hasMatches: true, create: (): Table<TableView> => new PokerTable() },
-};
-export type GameId = keyof typeof GAMES;
+export type GameId = 'tienlen' | 'blackjack' | 'poker' | 'tictactoe' | 'battleship';
 
-/** What the Host chooses for a Room. */
-export interface Settings {
-  maxPlayers: number;
-  /** For each turn and each Blackjack bet. null is no limit. */
-  responseSeconds: (typeof RESPONSE_SECONDS)[number];
+interface GameInfo {
+  name: string;
+  /** A Room seats between minPlayers and seats. */
+  minPlayers: number;
+  seats: number;
+  /** Without matches, rounds simply go on while the room is open. */
+  hasMatches: boolean;
+  create: (chance: Chance) => Table<TableView>;
 }
 
-export const defaultSettings = (game: GameId): Settings => ({ maxPlayers: GAMES[game].seats, responseSeconds: 20 });
+export const GAMES: Record<GameId, GameInfo> = {
+  tienlen: { name: 'Tien Len', minPlayers: 2, seats: 4, hasMatches: false, create: () => new TienLenTable() },
+  blackjack: { name: 'Blackjack', minPlayers: 1, seats: 6, hasMatches: true, create: () => new BlackjackTable() },
+  poker: { name: 'Poker', minPlayers: 2, seats: 6, hasMatches: true, create: () => new PokerTable() },
+  tictactoe: { name: 'Tic-tac-toe', minPlayers: 2, seats: 2, hasMatches: false, create: () => new TicTacToeTable() },
+  battleship: { name: 'Battleship', minPlayers: 2, seats: 2, hasMatches: false, create: (chance) => new BattleshipTable(chance) },
+};
+
+/** For exactly two Players: the Host chooses who goes first instead of a maximum. */
+export const isForTwo = (game: GameId) => GAMES[game].seats === 2;
+
+export const defaultSettings = (game: GameId): Settings => ({
+  maxPlayers: GAMES[game].seats,
+  responseSeconds: 20,
+  ...(isForTwo(game) && { first: 'random' }),
+  ...(game === 'battleship' && { shootAgain: true }),
+});
 
 /** A late arrival's request to play in a Blackjack match. */
 export type RequestState = 'open' | 'accepted' | 'refused';

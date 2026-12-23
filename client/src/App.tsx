@@ -40,7 +40,7 @@ export function App() {
         setPath('/r/' + view.code);
         setRemoval(null);
         const receivedAt = Date.now();
-        setRoom({ ...view, receivedAt, deadline: view.msLeft === null ? null : receivedAt + view.msLeft });
+        setRoom({ ...view, connection: socket.id, receivedAt, deadline: view.msLeft === null ? null : receivedAt + view.msLeft });
         return;
       }
       if (code && (await run('join', code)) === null) return;

@@ -31,6 +31,7 @@ function chime() {
 /** Names what you must do now, or null. A new name is a new turn, even when nobody else moved in between. */
 function turnOf(table: TableView | null, you: string) {
   if (table?.game === 'blackjack' && table.bets) return 'bet';
+  if (table?.game === 'battleship' && table.placing) return table.seats.some((s) => s.id === you && !s.ready) ? 'place' : null;
   if (table?.turn !== you) return null;
   // The last to act before new shared cards can be the first to act after them.
   if (table.game === 'poker') return 'act on ' + table.board.length;
