@@ -1,22 +1,38 @@
-import { BlackjackTable, type BlackjackView } from './blackjack';
+import { BlackjackTable, type BlackjackResult, type BlackjackView } from './blackjack';
 import { PokerTable, type PokerView } from './poker';
-import type { Table } from './table';
+import type { RESPONSE_SECONDS, Table } from './table';
 import { isFourPairChop, TienLenTable, type TienLenView } from './tienLen';
 
 export * from './cards';
 export * from './table';
 export { isFourPairChop };
-export type { BlackjackView, PokerView, TienLenView };
+export type { BlackjackResult, BlackjackView, PokerView, TienLenView };
 
 export type TableView = TienLenView | BlackjackView | PokerView;
 
-/** Without matches, rounds simply go on while the room is open. */
+/** Without matches, rounds simply go on while the room is open. A Room seats between minPlayers and seats. */
 export const GAMES = {
-  tienlen: { name: 'Tien Len', seats: 4, hasMatches: false, create: (): Table<TableView> => new TienLenTable() },
-  blackjack: { name: 'Blackjack', seats: 6, hasMatches: true, create: (): Table<TableView> => new BlackjackTable() },
-  poker: { name: 'Poker', seats: 6, hasMatches: true, create: (): Table<TableView> => new PokerTable() },
+  tienlen: { name: 'Tien Len', minPlayers: 2, seats: 4, hasMatches: false, create: (): Table<TableView> => new TienLenTable() },
+  blackjack: { name: 'Blackjack', minPlayers: 1, seats: 6, hasMatches: true, create: (): Table<TableView> => new BlackjackTable() },
+  poker: { name: 'Poker', minPlayers: 2, seats: 6, hasMatches: true, create: (): Table<TableView> => new PokerTable() },
 };
 export type GameId = keyof typeof GAMES;
+
+/** What the Host chooses for a Room. */
+export interface Settings {
+  maxPlayers: number;
+  /** For each turn and each Blackjack bet. null is no limit. */
+  responseSeconds: (typeof RESPONSE_SECONDS)[number];
+}
+
+export const defaultSettings = (game: GameId): Settings => ({ maxPlayers: GAMES[game].seats, responseSeconds: 20 });
+
+/** A late arrival's request to play in a Blackjack match. */
+export type RequestState = 'open' | 'accepted' | 'refused';
+
+/** Who a maximum leaves no seat for: the newest arrivals, but never the Host. Players are in order of arrival. */
+export const playersOver = <P extends { id: string }>(players: P[], hostId: string, maxPlayers: number) =>
+  players.filter((p) => p.id !== hostId).slice(maxPlayers - 1);
 
 /** Everything the server tells one player about their room. */
 export interface RoomView {
@@ -24,10 +40,15 @@ export interface RoomView {
   game: GameId;
   you: string;
   hostId: string;
+  settings: Settings;
   players: { id: string; name: string; connected: boolean; ready: boolean }[];
+  /** Late arrivals who wait for an answer. Only the host gets them. */
+  openRequests: { id: string; msLeft: number }[];
+  /** The state of your own request to join the match, or null. */
+  myRequest: RequestState | null;
   /** Why the host cannot start yet, or null. */
   startBlocked: string | null;
-  /** Time left on the current turn, or before the next round is dealt. */
+  /** Time left on the current turn, or before the next round is dealt. null when no clock runs. */
   msLeft: number | null;
   table: TableView | null;
 }

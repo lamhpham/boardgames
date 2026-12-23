@@ -1,8 +1,9 @@
 import { useRef, useState } from 'react';
-import { GAMES, parseCards, TURN_SECONDS, type GameId } from '@cards/engine';
+import { defaultSettings, GAMES, parseCards, type GameId } from '@cards/engine';
 import type { Run } from './App';
 import { Cards } from './Card';
 import { Rules } from './Rules';
+import { SettingsFields } from './SettingsFields';
 import { send } from './socket';
 
 const INTRO: Record<GameId, { cards: string; text: string }> = {
@@ -11,14 +12,18 @@ const INTRO: Record<GameId, { cards: string; text: string }> = {
   poker: { cards: 'Q♠ K♠ A♠', text: 'No-limit Texas Hold’em until one player has all the chips.' },
 };
 
-export function Landing({ run }: { run: Run }) {
+const playersText = ({ minPlayers, seats }: (typeof GAMES)[GameId]) => `${minPlayers} to ${seats} players`;
+
+export function Landing({ run, removal }: { run: Run; removal: string | null }) {
   const [code, setCode] = useState('');
   const [problem, setProblem] = useState<string | null>(null);
   const [game, setGame] = useState<GameId>('tienlen');
+  const [settings, setSettings] = useState(() => defaultSettings('tienlen'));
   const dialog = useRef<HTMLDialogElement>(null);
   return (
     <main className="landing">
-      <h1>Deal your friends in</h1>
+      <h1>Play party games with friends</h1>
+      {removal && <p className="problem" role="alert">{removal}</p>}
       <form
         className="join"
         onSubmit={(e) => {
@@ -52,12 +57,13 @@ export function Landing({ run }: { run: Run }) {
               aria-haspopup="dialog"
               onClick={() => {
                 setGame(id);
+                setSettings(defaultSettings(id));
                 dialog.current?.showModal();
               }}
             >
               <span className="art" aria-hidden><Cards cards={parseCards(INTRO[id].cards)} /></span>
               <b>{GAMES[id].name}</b>
-              <small>2 to {GAMES[id].seats} players</small>
+              <small>{playersText(GAMES[id])}</small>
             </button>
           </li>
         ))}
@@ -65,14 +71,11 @@ export function Landing({ run }: { run: Run }) {
       <dialog ref={dialog} className="create" aria-labelledby="create-title">
         <h2 id="create-title">{GAMES[game].name}</h2>
         <p>{INTRO[game].text}</p>
-        <dl>
-          <div><dt>Players</dt><dd>2 to {GAMES[game].seats}</dd></div>
-          <div><dt>Time per turn</dt><dd>{TURN_SECONDS} seconds</dd></div>
-          <div><dt>Who can join</dt><dd>Anyone with the link</dd></div>
-        </dl>
         <form method="dialog">
+          <SettingsFields game={game} settings={settings} onChange={setSettings} />
+          <p>Anyone with the link can join.</p>
           <button>Cancel</button>
-          <button className="primary" onClick={() => void run('create', game)}>Create room</button>
+          <button className="primary" onClick={() => void run('create', { game, ...settings })}>Create room</button>
         </form>
         <details key={game}>
           <summary>Rules</summary>

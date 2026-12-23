@@ -48,7 +48,7 @@ h1, h2, .logo { font-family: var(--display); font-weight: 700; line-height: 1.15
 ul { padding: 0; list-style: none; }
 small { display: block; font-size: 0.8rem; font-weight: 400; color: var(--muted); }
 
-button, input { font: inherit; color: inherit; }
+button, input, select { font: inherit; color: inherit; }
 button {
   min-height: 2.75rem;
   padding: 0.4rem 1.1rem;
@@ -60,7 +60,7 @@ button {
   cursor: pointer;
 }
 button.primary { background: var(--go); box-shadow: inset 0 -4px 0 var(--go-edge); color: var(--go-ink); }
-button:disabled { opacity: 0.45; cursor: not-allowed; }
+button:disabled, select[aria-disabled='true'] { opacity: 0.45; cursor: not-allowed; }
 :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 
 .card {
@@ -113,18 +113,24 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
   .tiles button:hover .card:last-child { transform: rotate(18deg) translateX(14%); }
 }
 
-.create { width: 26rem; }
+.create, .confirm { width: 26rem; }
 .create h2 { margin-bottom: 0.5rem; font-size: 1.5rem; }
-.create dl { margin: 1.2rem 0; }
-.create dl div { display: flex; justify-content: space-between; gap: 1rem; padding: 0.6rem 0; border-top: 1px solid var(--line); }
-.create dt { color: var(--muted); }
-.create dd { font-weight: 600; text-align: right; }
-.create form { display: grid; grid-template-columns: 1fr 1fr; gap: 0.6rem; }
+.create form, .confirm form { display: grid; grid-template-columns: 1fr 1fr; gap: 0.6rem; margin-top: 1.2rem; }
+.create form > :not(button) { grid-column: 1 / -1; }
+.create label { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding-top: 0.6rem; border-top: 1px solid var(--line); }
+.create select, .settings select { min-width: 9rem; min-height: 2.75rem; padding: 0 0.75rem; border: 1px solid var(--line); border-radius: 6px; background: var(--shell); font-weight: 600; }
+.create form p { margin-bottom: 0.6rem; color: var(--muted); }
 .create summary { margin-top: 0.8rem; padding: 0.6rem 0; font-weight: 600; cursor: pointer; }
 
-.room { display: flex; flex-direction: column; max-width: none; height: 100dvh; padding: 0; }
+.room { position: relative; display: flex; flex-direction: column; max-width: none; height: 100dvh; padding: 0; }
 .felt { display: flex; flex: 1; flex-direction: column; min-height: 0; padding: 1.25rem; overflow-y: auto; background: radial-gradient(ellipse 75% 70% at 50% 38%, var(--felt-1), var(--felt-2) 60%, var(--felt-3)); }
 .dock { display: flex; align-items: center; gap: 0.6rem; padding: 0.6rem 1rem; background: var(--shell); }
+/* Over the far seats, so that the Hand and the moves neither move nor disappear. */
+.requests { position: absolute; z-index: 1; top: 0.4rem; left: 50%; width: min(26rem, 100% - 1rem); translate: -50% 0; }
+.requests li { position: relative; display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.25rem; padding: 0.3rem 0.4rem 0.45rem 0.6rem; border-radius: 6px; background: var(--shell); box-shadow: 0 0 0 1px var(--accent), 0 4px 12px var(--shadow); overflow: clip; }
+.requests p { flex: 1; min-width: 0; font-size: 0.9rem; font-weight: 600; line-height: 1.2; }
+.requests button { padding-inline: 0.8rem; }
+.left { position: absolute; inset: auto 0 0; height: 4px; background: var(--accent); transform: scaleX(var(--left)); transform-origin: left; transition: transform 0.25s linear; }
 
 .spread { display: flex; justify-content: center; --gap: 0.3rem; }
 .spread > * + * { margin-left: min(var(--gap), calc((100% - var(--n) * var(--card-w)) / (var(--n) - 1))); }
@@ -198,6 +204,9 @@ dialog { padding: 1.25rem; border: 0; border-radius: 8px; background: var(--shel
 .room-panel header { justify-content: space-between; padding-block: 0.9rem; font-weight: 600; }
 .room-panel header span { white-space: nowrap; }
 .room-panel h1 { font-size: 1.25rem; }
+.room-panel h1 small { margin-top: 0.2rem; font: 400 0.8rem/1.4 'Be Vietnam Pro', sans-serif; }
+.settings { display: grid; grid-template-columns: 1fr 1fr; gap: 0.7rem; padding: 0 1rem 0.9rem; }
+.settings select { display: block; width: 100%; min-width: 0; margin-top: 0.2rem; }
 .room-panel li { border-top: 1px solid var(--line); font-weight: 600; }
 .room-panel .who { flex: 1; min-width: 0; line-height: 1.2; }
 .end { display: flex; align-items: center; gap: 0.7rem; white-space: nowrap; }
@@ -218,8 +227,11 @@ dialog { padding: 1.25rem; border: 0; border-radius: 8px; background: var(--shel
 .held .card { font-size: calc(var(--card-w) * 0.42); }
 .held .pip { display: none; }
 dialog { max-width: min(38rem, calc(100vw - 2rem)); box-shadow: 0 0 0 1px var(--line); }
+/* On top of the same one behind the dialog. */
+dialog .requests { position: fixed; }
 dialog::backdrop { background: var(--backdrop); }
 dialog li { margin-bottom: 0.7rem; }
+dialog > p + ul { margin-top: 0.7rem; }
 
 .offline, .toast { position: fixed; z-index: 1; left: 50%; translate: -50% 0; width: max-content; max-width: calc(100vw - 2rem); padding: 0.6rem 1rem; border-radius: 6px; background: var(--notice); box-shadow: 0 0 0 1px var(--line); font-weight: 600; }
 .offline { top: 1rem; }
@@ -227,6 +239,7 @@ dialog li { margin-bottom: 0.7rem; }
 .toast { bottom: 5.5rem; }
 /* At a table it would hide the Hand there. */
 .room:has(.table) ~ .toast { top: 0.75rem; bottom: auto; }
+.room:has(.requests) ~ .toast { top: 4.5rem; }
 .loading { padding: 3rem; }
 
 @media (max-width: 44rem) {

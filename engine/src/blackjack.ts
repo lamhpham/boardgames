@@ -3,7 +3,6 @@ import { field, RuleError, START_CHIPS, type Table } from './table';
 
 export const MIN_BET = 10;
 export const MAX_BET = 100;
-export const MAX_ROUNDS = 20;
 
 export function handTotal(cards: Card[]): number {
   let total = 0;
@@ -47,13 +46,20 @@ interface Seat {
   result: { outcome: Outcome; net: number } | null;
 }
 
+const newSeat = (): Seat => ({ chips: START_CHIPS, bet: 0, cards: [], done: false, out: false, result: null });
+
+/** How a match ended. "none" is a solo match that stopped before the dealer won. */
+type MatchEnd = { kind: 'player'; winner: string } | { kind: 'draw' } | { kind: 'dealer' } | { kind: 'none' };
+export type BlackjackResult = MatchEnd & { endedByHost: boolean };
+
 export interface BlackjackView {
   game: 'blackjack';
   playing: boolean;
   matchActive: boolean;
+  /** True while only one player has ever played in this match. */
+  solo: boolean;
   phase: 'idle' | 'betting' | 'acting';
   round: number;
-  maxRounds: number;
   turn: string | null;
   /** null is the dealer's face-down card. */
   dealer: (Card | null)[];
@@ -61,7 +67,7 @@ export interface BlackjackView {
   seats: (Omit<Seat, 'done'> & { id: string; total: number })[];
   bets: { min: number; max: number } | null;
   canDouble: boolean;
-  final: { winner: string | null } | null;
+  final: BlackjackResult | null;
 }
 
 export class BlackjackTable implements Table<BlackjackView> {
@@ -85,9 +91,7 @@ export class BlackjackTable implements Table<BlackjackView> {
       this.matchActive = true;
       this.final = null;
       this.round = 0;
-      this.seats = new Map(
-        ids.map((id) => [id, { chips: START_CHIPS, bet: 0, cards: [], done: false, out: false, result: null }]),
-      );
+      this.seats = new Map(ids.map((id) => [id, newSeat()]));
     }
     this.round++;
     this.deck = [...deck];
@@ -136,16 +140,33 @@ export class BlackjackTable implements Table<BlackjackView> {
     seat.out = true;
     seat.chips = 0;
     seat.bet = 0;
-    const rest = this.active();
-    if (rest.length <= 1) {
-      // The last player standing wins now, so an unfinished bet goes back.
-      rest.forEach(([, s]) => {
-        if (this.playing) s.chips += s.bet;
-        s.bet = 0;
-      });
-      this.endRound();
+    if (this.active().length <= 1) {
+      // The last player standing wins now, unless a hand over 21 took their last chips.
+      this.returnBets();
+      const [last] = this.active();
+      if (last) this.finish({ kind: 'player', winner: last[0] });
+      else this.finish({ kind: this.solo() ? 'none' : 'dealer' });
     } else if (this.phase === 'betting') this.dealWhenReady();
     else if (this.turn === id) this.nextTurn();
+  }
+
+  readonly lateArrivals = {
+    /** Seats stay when players leave, so nobody gets new chips by coming back. */
+    canAdd: (id: string) => this.matchActive && !this.seats.has(id),
+    add: (id: string) => {
+      if (this.playing || !this.lateArrivals.canAdd(id)) throw new RuleError('This player cannot join the match now.');
+      this.seats.set(id, newSeat());
+    },
+  };
+
+  endMatch() {
+    if (!this.matchActive) throw new RuleError('No match is being played.');
+    this.returnBets();
+    const rest = this.active();
+    const most = Math.max(...rest.map(([, s]) => s.chips));
+    const leaders = rest.filter(([, s]) => s.chips === most);
+    if (this.solo()) this.finish({ kind: 'none' }, true);
+    else this.finish(leaders.length === 1 ? { kind: 'player', winner: leaders[0][0] } : { kind: 'draw' }, true);
   }
 
   view(viewer: string): BlackjackView {
@@ -155,9 +176,9 @@ export class BlackjackTable implements Table<BlackjackView> {
       game: 'blackjack',
       playing: this.playing,
       matchActive: this.matchActive,
+      solo: this.solo(),
       phase: this.phase,
       round: this.round,
-      maxRounds: MAX_ROUNDS,
       turn: this.turn,
       dealer: hideHole ? [this.dealer[0], null] : this.dealer,
       dealerTotal: this.dealer.length && !hideHole ? handTotal(this.dealer) : null,
@@ -168,6 +189,11 @@ export class BlackjackTable implements Table<BlackjackView> {
       canDouble: this.turn === viewer && own !== undefined && this.canDouble(own),
       final: this.final,
     };
+  }
+
+  /** Seats stay when players leave, so they count everyone who has played. */
+  private solo() {
+    return this.seats.size === 1;
   }
 
   private active() {
@@ -227,24 +253,38 @@ export class BlackjackTable implements Table<BlackjackView> {
   }
 
   private payOut() {
+    for (const [, seat] of this.active()) this.pay(seat);
+    const rest = this.active();
+    if (rest.length > 1 || (rest.length === 1 && this.solo())) this.endRound();
+    else this.finish(rest.length ? { kind: 'player', winner: rest[0][0] } : { kind: 'dealer' });
+  }
+
+  private pay(seat: Seat) {
+    const { outcome, payout } = settle(seat.cards, this.dealer, seat.bet);
+    seat.chips += payout;
+    seat.result = { outcome, net: payout - seat.bet };
+    seat.out = seat.chips === 0;
+  }
+
+  /** Undoes the undecided bets of an unfinished round. Between rounds they are already settled. */
+  private returnBets() {
     for (const [, seat] of this.active()) {
-      const { outcome, payout } = settle(seat.cards, this.dealer, seat.bet);
-      seat.chips += payout;
-      seat.result = { outcome, net: payout - seat.bet };
-      seat.out = seat.chips === 0;
+      // A hand over 21 has already lost.
+      if (this.playing && handTotal(seat.cards) > 21) this.pay(seat);
+      else if (this.playing) seat.chips += seat.bet;
+      seat.bet = 0;
     }
-    this.endRound();
   }
 
   private endRound() {
     this.phase = 'idle';
     this.turn = null;
     this.step++;
-    const rest = this.active();
-    if (rest.length > 1 && this.round < MAX_ROUNDS) return;
-    const best = Math.max(0, ...rest.map(([, s]) => s.chips));
-    const leaders = rest.filter(([, s]) => s.chips === best);
+  }
+
+  private finish(end: MatchEnd, endedByHost = false) {
+    this.endRound();
     this.matchActive = false;
-    this.final = { winner: leaders.length === 1 ? leaders[0][0] : null };
+    this.final = { ...end, endedByHost };
   }
 }

@@ -1,11 +1,17 @@
-import { TURN_SECONDS, type GameId } from '@cards/engine';
+import { defaultSettings, type BlackjackView, type GameId, type Settings } from '@cards/engine';
 import { RECONNECT_MS, Room } from './room';
 
 beforeEach(() => jest.useFakeTimers());
 afterEach(() => jest.useRealTimers());
 
-function roomWith(game: GameId, ...ids: string[]) {
-  const room = new Room('ABCDEF', game, () => {});
+const GAME_IDS = ['tienlen', 'blackjack', 'poker'] as const;
+/** The default response time. */
+const TURN_MS = 20_000;
+
+const roomWith = (game: GameId, ...ids: string[]) => roomSet(game, {}, ...ids);
+
+function roomSet(game: GameId, settings: Partial<Settings>, ...ids: string[]) {
+  const room = new Room('ABCDEF', game, { ...defaultSettings(game), ...settings }, () => {});
   ids.forEach((id) => room.join(id, id));
   ids.slice(1).forEach((id) => room.setReady(id, true));
   return room;
@@ -23,8 +29,146 @@ test('only the host starts, once everyone is ready', () => {
   expect(room.view('a').table!.round).toBe(1);
 });
 
-test('a room has a seat limit', () => {
+test('a host can start a solo match in Blackjack, but not in Poker', () => {
+  expect(() => roomWith('poker', 'a').start('a')).toThrow('one more player');
+  const room = roomSet('blackjack', { maxPlayers: 1 }, 'a');
+  room.start('a');
+  finishRound(room);
+  expect(room.view('a')).toMatchObject({ msLeft: 15_000, table: { round: 1, matchActive: true } });
+  jest.advanceTimersByTime(15_000);
+  expect(room.view('a').table).toMatchObject({ round: 2, playing: true });
+});
+
+test('a friend who waits can start a new match once the player of a solo match leaves', () => {
+  const room = roomWith('blackjack', 'a');
+  room.start('a');
+  room.join('b', 'b');
+  room.leave('a');
+  expect(room.view('b')).toMatchObject({ hostId: 'b', msLeft: null, startBlocked: null, table: { matchActive: false } });
+  room.start('b');
+  expect(room.view('b').table).toMatchObject({ round: 1, seats: [{ id: 'b', chips: 1000 }] });
+});
+
+test('a room has the seats of its game unless the host chose fewer', () => {
   expect(() => roomWith('tienlen', 'a', 'b', 'c', 'd', 'e')).toThrow('full');
+  const room = roomSet('poker', { maxPlayers: 3 }, 'a', 'b', 'c');
+  expect(() => room.join('d', 'd')).toThrow('This room is full.');
+  expect(room.view('b').settings).toEqual({ maxPlayers: 3, responseSeconds: 20 });
+  room.leave('b');
+  room.join('d', 'd');
+  expect(room.players.map((p) => p.id)).toEqual(['a', 'c', 'd']);
+});
+
+const CHANGED = { maxPlayers: 3, responseSeconds: 10 } as const;
+
+test('the host changes the settings before the first round, and everyone sees them and stays ready', () => {
+  const room = roomWith('blackjack', 'a', 'b', 'c');
+  room.setReady('c', false);
+  room.changeSettings('a', CHANGED, []);
+  for (const id of ['a', 'b', 'c']) {
+    expect(room.view(id)).toMatchObject({ settings: CHANGED, players: [{ id: 'a' }, { id: 'b', ready: true }, { id: 'c', ready: false }] });
+  }
+  expect(() => room.join('d', 'd')).toThrow('This room is full.');
+  room.setReady('c', true);
+  room.start('a');
+  expect(room.view('b').msLeft).toBe(10_000);
+});
+
+test('only the current host may change the settings', () => {
+  const room = roomWith('poker', 'a', 'b', 'c');
+  expect(() => room.changeSettings('b', CHANGED, [])).toThrow('Only the host');
+  room.leave('a');
+  expect(() => room.changeSettings('c', CHANGED, [])).toThrow('Only the host');
+  expect(room.view('b').settings).toEqual(defaultSettings('poker'));
+  room.changeSettings('b', CHANGED, []);
+  expect(room.view('c').settings).toEqual(CHANGED);
+});
+
+test('lowering the maximum removes the newest arrivals until the room fits', () => {
+  const room = roomWith('poker', 'a', 'b', 'c', 'd');
+  room.changeSettings('a', { maxPlayers: 4, responseSeconds: 10 }, []);
+  expect(room.players).toHaveLength(4);
+  expect(room.changeSettings('a', { maxPlayers: 2, responseSeconds: 10 }, ['d', 'c'])).toEqual(['c', 'd']);
+  expect(room.view('a')).toMatchObject({ settings: { maxPlayers: 2, responseSeconds: 10 }, players: [{ id: 'a' }, { id: 'b', ready: true }] });
+  expect(() => room.join('e', 'e')).toThrow('This room is full.');
+});
+
+test('a Blackjack host can lower the maximum to one and play solo', () => {
+  const room = roomWith('blackjack', 'a', 'b', 'c');
+  expect(room.changeSettings('a', { maxPlayers: 1, responseSeconds: 20 }, ['b', 'c'])).toEqual(['b', 'c']);
+  expect(room.view('a')).toMatchObject({ hostId: 'a', startBlocked: null, players: [{ id: 'a' }] });
+});
+
+test('a host who arrived last is never removed', () => {
+  const room = roomWith('poker', 'a', 'b', 'c', 'd');
+  // The host role goes to the first connected player, here the newest one.
+  room.disconnected('b');
+  room.disconnected('c');
+  room.leave('a');
+  expect(room.view('d').hostId).toBe('d');
+  expect(room.changeSettings('d', { maxPlayers: 2, responseSeconds: 10 }, ['c'])).toEqual(['c']);
+  expect(room.view('d')).toMatchObject({ hostId: 'd', players: [{ id: 'b' }, { id: 'd' }] });
+  // The removed player's lost seat has nothing left to free.
+  jest.advanceTimersByTime(RECONNECT_MS);
+  expect(room.players.map((p) => p.id)).toEqual(['d']);
+});
+
+test('nobody is removed unless the host named exactly the players who would go', () => {
+  const room = roomWith('poker', 'a', 'b', 'c');
+  const lower = { maxPlayers: 2, responseSeconds: 10 } as const;
+  // Someone joined while the host was confirming.
+  room.join('d', 'd');
+  for (const named of [[], ['c'], ['b', 'c'], ['b', 'c', 'd']]) {
+    expect(() => room.changeSettings('a', lower, named)).toThrow('The players in the room have changed');
+  }
+  // Nobody has to go, so naming someone is out of date too.
+  expect(() => room.changeSettings('a', { ...lower, maxPlayers: 4 }, ['d'])).toThrow('The players in the room have changed');
+  expect(room.view('a')).toMatchObject({ settings: defaultSettings('poker'), players: [{ id: 'a' }, { id: 'b' }, { id: 'c' }, { id: 'd' }] });
+});
+
+test('a round that waited only for removed players is dealt to those who stay', () => {
+  const room = roomWith('tienlen', 'a', 'b');
+  startPlay(room);
+  finishRound(room);
+  const round = roundOf(room);
+  room.join('c', 'c');
+  room.join('d', 'd');
+  jest.advanceTimersByTime(15_000);
+  expect(roundOf(room)).toBe(round);
+  room.changeSettings('a', { maxPlayers: 2, responseSeconds: 10 }, ['c', 'd']);
+  expect(roundOf(room)).toBe(round + 1);
+  expect(room.view('a').table!.seats.map((s) => s.id).sort()).toEqual(['a', 'b']);
+});
+
+test.each(['blackjack', 'poker'] as const)('the settings stay the same during a %s match, also between its rounds, and can change after it', (game) => {
+  const room = roomWith(game, 'a', 'b');
+  room.start('a');
+  expect(() => room.changeSettings('a', CHANGED, [])).toThrow('while a match or round is being played');
+  finishRound(room);
+  expect(room.view('a').table).toMatchObject({ playing: false, matchActive: true });
+  expect(() => room.changeSettings('a', CHANGED, [])).toThrow('while a match or round is being played');
+  expect(room.view('a').settings).toEqual(defaultSettings(game));
+  room.leave('b');
+  room.changeSettings('a', CHANGED, []);
+  expect(room.view('a').settings).toEqual(CHANGED);
+});
+
+test('the settings can change between Tien Len rounds, and the wait carries on', () => {
+  const room = roomWith('tienlen', 'a', 'b');
+  startPlay(room);
+  expect(() => room.changeSettings('a', CHANGED, [])).toThrow('while a match or round is being played');
+  finishRound(room);
+  const round = roundOf(room);
+  jest.advanceTimersByTime(5000);
+  room.changeSettings('a', CHANGED, []);
+  expect(room.view('b')).toMatchObject({ settings: CHANGED, msLeft: 10_000, players: [{ id: 'a' }, { id: 'b', ready: true }] });
+  jest.advanceTimersByTime(9999);
+  expect(roundOf(room)).toBe(round);
+  jest.advanceTimersByTime(1);
+  expect(roundOf(room)).toBe(round + 1);
+  // A dealt instant win starts the next wait instead of a turn.
+  if (!room.view('a').table!.playing) startPlay(room);
+  expect(room.view('b').msLeft).toBe(10_000);
 });
 
 test('a dropped player keeps the seat for 30 seconds, then the host role moves on', () => {
@@ -39,16 +183,54 @@ test('a dropped player keeps the seat for 30 seconds, then the host role moves o
   expect(room.view('c')).toMatchObject({ hostId: 'b', players: [{ id: 'b', connected: true }, { id: 'c' }] });
 });
 
-test('turns run out after 20 seconds and play goes on', () => {
-  const room = roomWith('tienlen', 'a', 'b');
+/** Starts a round that is still being played: a dealt instant win ends a Tien Len round at once, so it deals again. */
+function startPlay(room: Room) {
+  do room.start('a');
+  while (!room.view('a').table!.playing);
+}
+
+// In Blackjack the first thing to run out is the time to bet.
+test.each(GAME_IDS.flatMap((game) => ([10, 20, 30] as const).map((seconds) => [game, seconds] as const)))(
+  'a %s turn runs out after the chosen %i seconds and play goes on', (game, seconds) => {
+    const room = roomSet(game, { responseSeconds: seconds }, 'a', 'b');
+    startPlay(room);
+    const before = room.view('a').table!;
+    expect(room.view('b').msLeft).toBe(seconds * 1000);
+    jest.advanceTimersByTime(seconds * 1000 - 1);
+    expect(room.view('a').table).toEqual(before);
+    jest.advanceTimersByTime(1);
+    expect(room.view('a').table).not.toEqual(before);
+  },
+);
+
+test.each(GAME_IDS)('with no limit, a connected player is waited for in %s, however long it takes', (game) => {
+  const room = roomSet(game, { responseSeconds: null }, 'a', 'b');
+  startPlay(room);
+  const before = room.view('a');
+  expect(before.msLeft).toBeNull();
+  jest.advanceTimersByTime(24 * 60 * 60 * 1000);
+  expect(room.view('a')).toEqual(before);
+});
+
+test('with no limit, a disconnected player still loses the seat after 30 seconds and play goes on', () => {
+  const room = roomSet('poker', { responseSeconds: null }, 'a', 'b', 'c');
   room.start('a');
-  // A dealt instant win ends the round at once, so deal again.
-  while (!room.view('a').table!.playing) room.start('a');
-  const before = room.view('a').table!;
-  jest.advanceTimersByTime(19_999);
-  expect(room.view('a').table).toEqual(before);
+  const turn = room.view('a').table!.turn!;
+  room.disconnected(turn);
+  jest.advanceTimersByTime(29_999);
+  expect(room.view('a').table!.turn).toBe(turn);
   jest.advanceTimersByTime(1);
-  expect(room.view('a').table).not.toEqual(before);
+  expect(room.players.map((p) => p.id)).not.toContain(turn);
+  expect(room.view(room.players[0].id).table).toMatchObject({ playing: true, turn: expect.not.stringMatching(turn) });
+});
+
+test('with no limit, the next round is still dealt after 15 seconds', () => {
+  const room = roomSet('poker', { responseSeconds: null }, 'a', 'b');
+  room.start('a');
+  room.act(room.view('a').table!.turn!, { type: 'fold' });
+  expect(room.view('b').msLeft).toBe(15_000);
+  jest.advanceTimersByTime(15_000);
+  expect(room.view('b')).toMatchObject({ msLeft: null, table: { round: 2, playing: true } });
 });
 
 test('late arrivals play the next round in Tien Len but wait for the next match in Poker', () => {
@@ -78,7 +260,7 @@ test('the room is empty, with no timers left, once everyone has gone', () => {
 
 /** Lets every turn run out, so the clock stands exactly at the end of the round. */
 function finishRound(room: Room) {
-  while (room.view('a').table!.playing) jest.advanceTimersByTime(TURN_SECONDS * 1000);
+  while (room.view('a').table!.playing) jest.advanceTimersByTime(TURN_MS);
 }
 
 // Rounds are counted because a dealt instant win ends a Tien Len round at once.
@@ -172,7 +354,7 @@ test('the host can deal at once, which cancels the countdown', () => {
 test('the countdown goes on when the host role passes, and the new host need not be ready', () => {
   const room = roomWith('tienlen', 'a', 'b', 'c');
   room.start('a');
-  while (room.view('b').table!.playing) jest.advanceTimersByTime(TURN_SECONDS * 1000);
+  while (room.view('b').table!.playing) jest.advanceTimersByTime(TURN_MS);
   room.setReady('b', false);
   jest.advanceTimersByTime(5000);
   room.leave('a');
@@ -204,4 +386,236 @@ test('no timer outlives a room that closes between rounds', () => {
     room.leave('b');
     expect(jest.getTimerCount()).toBe(0);
   }
+});
+
+/** A Blackjack match in its first round, played by these players. */
+function blackjackMatch(settings: Partial<Settings>, ...ids: string[]) {
+  const room = roomSet('blackjack', settings, ...ids);
+  room.start(ids[0]);
+  return room;
+}
+const seatIds = (room: Room) => {
+  const table = room.view('').table!;
+  return table.seats.map((s) => s.id);
+};
+const requestsFor = (room: Room, id: string) => room.view(id).openRequests;
+
+test('an accepted late arrival plays from the next Blackjack round with 1,000 chips, without being ready', () => {
+  const room = blackjackMatch({}, 'a');
+  room.join('b', 'b');
+  expect(room.view('a')).toMatchObject({ myRequest: null, openRequests: [{ id: 'b', msLeft: 10_000 }] });
+  expect(room.view('b')).toMatchObject({ myRequest: 'open', openRequests: [] });
+  expect(() => room.answer('b', 'b', true)).toThrow('Only the host');
+  room.answer('a', 'b', true);
+  expect(requestsFor(room, 'a')).toEqual([]);
+  expect(() => room.answer('a', 'b', false)).toThrow('no longer open');
+  jest.advanceTimersByTime(TURN_MS);
+  expect(room.view('b').myRequest).toBe('accepted');
+  finishRound(room);
+  expect(seatIds(room)).toEqual(['a']);
+  const { chips } = (room.view('a').table as BlackjackView).seats[0];
+  expect(room.view('b').msLeft).toBe(15_000);
+  jest.advanceTimersByTime(15_000);
+  expect(room.view('b')).toMatchObject({
+    myRequest: null, players: [{ id: 'a' }, { id: 'b', ready: true }], table: { round: 2, phase: 'betting', seats: [{ id: 'a', chips }, { id: 'b', chips: 1000 }] },
+  });
+});
+
+test('a late arrival who is refused or gets no answer in 10 seconds watches, and can come back to ask again', () => {
+  const room = blackjackMatch({ responseSeconds: null }, 'a');
+  room.join('b', 'b');
+  room.answer('a', 'b', false);
+  expect(room.view('b').myRequest).toBe('refused');
+  room.leave('b');
+  room.join('b', 'b');
+  jest.advanceTimersByTime(9999);
+  expect(requestsFor(room, 'a')).toEqual([{ id: 'b', msLeft: 1 }]);
+  jest.advanceTimersByTime(1);
+  expect(requestsFor(room, 'a')).toEqual([]);
+  expect(room.view('b').myRequest).toBe('refused');
+  expect(() => room.answer('a', 'b', true)).toThrow('no longer open');
+  room.act('a', { type: 'bet', amount: 10 });
+  while (room.view('a').table!.playing) room.act('a', { type: 'stand' });
+  jest.advanceTimersByTime(15_000);
+  expect(room.view('a').table!.round).toBe(2);
+  expect(seatIds(room)).toEqual(['a']);
+  room.leave('b');
+  room.join('b', 'b');
+  room.answer('a', 'b', true);
+  expect(room.view('b').myRequest).toBe('accepted');
+});
+
+test('a late arrival accepted after the next deal plays from the round after it', () => {
+  const room = blackjackMatch({}, 'a');
+  finishRound(room);
+  jest.advanceTimersByTime(10_000);
+  room.join('b', 'b');
+  jest.advanceTimersByTime(5000);
+  expect(room.view('a')).toMatchObject({ openRequests: [{ id: 'b', msLeft: 5000 }], table: { round: 2 } });
+  room.answer('a', 'b', true);
+  expect(seatIds(room)).toEqual(['a']);
+  finishRound(room);
+  room.start('a');
+  expect(seatIds(room)).toEqual(['a', 'b']);
+});
+
+test('several late arrivals each have their own 10 seconds and their own answer', () => {
+  const room = blackjackMatch({}, 'a');
+  room.join('b', 'b');
+  jest.advanceTimersByTime(4000);
+  room.join('c', 'c');
+  room.join('d', 'd');
+  expect(requestsFor(room, 'a')).toEqual([{ id: 'b', msLeft: 6000 }, { id: 'c', msLeft: 10_000 }, { id: 'd', msLeft: 10_000 }]);
+  room.answer('a', 'd', true);
+  jest.advanceTimersByTime(6000);
+  expect(requestsFor(room, 'a')).toEqual([{ id: 'c', msLeft: 4000 }]);
+  room.answer('a', 'c', true);
+  expect(['b', 'c', 'd'].map((id) => room.view(id).myRequest)).toEqual(['refused', 'accepted', 'accepted']);
+  finishRound(room);
+  room.start('a');
+  expect(seatIds(room)).toEqual(['a', 'c', 'd']);
+});
+
+test('someone who already played in the match cannot ask for new chips, until the next match', () => {
+  const room = blackjackMatch({}, 'a', 'b', 'c');
+  room.leave('c');
+  room.join('c', 'c');
+  expect(room.view('c').myRequest).toBeNull();
+  expect(requestsFor(room, 'a')).toEqual([]);
+  expect(() => room.answer('a', 'c', true)).toThrow('no longer open');
+  finishRound(room);
+  room.start('a');
+  expect(room.view('c').table).toMatchObject({ seats: [{ id: 'a' }, { id: 'b' }, { id: 'c', chips: 0, out: true }] });
+  // The match ends, and in the next one the same person may ask.
+  room.leave('b');
+  room.leave('c');
+  room.start('a');
+  room.join('c', 'c');
+  expect(room.view('c').myRequest).toBe('open');
+});
+
+test('a new host can answer an open request, and the old host cannot', () => {
+  const room = blackjackMatch({}, 'a', 'b', 'c');
+  room.join('d', 'd');
+  jest.advanceTimersByTime(3000);
+  room.leave('a');
+  expect(requestsFor(room, 'b')).toEqual([{ id: 'd', msLeft: 7000 }]);
+  expect(() => room.answer('a', 'd', true)).toThrow('Only the host');
+  room.answer('b', 'd', true);
+  expect(room.view('d').myRequest).toBe('accepted');
+});
+
+test('a request ends when the late arrival leaves, also when accepted but not yet dealt in', () => {
+  const room = blackjackMatch({}, 'a');
+  room.join('b', 'b');
+  room.leave('b');
+  expect(requestsFor(room, 'a')).toEqual([]);
+  room.join('b', 'b');
+  room.answer('a', 'b', true);
+  room.leave('b');
+  // Never dealt in, so they may ask again.
+  room.join('b', 'b');
+  expect(requestsFor(room, 'a')).toEqual([{ id: 'b', msLeft: 10_000 }]);
+  room.leave('b');
+  finishRound(room);
+  room.start('a');
+  expect(seatIds(room)).toEqual(['a']);
+  expect(room.view('a').table).toMatchObject({ matchActive: true });
+});
+
+test.each([
+  ['a player leaves', (room: Room) => room.leave('b')],
+  ['the host ends it', (room: Room) => room.endMatch('a')],
+])('requests end with the match, whether open or accepted, when %s', (_, end) => {
+  const room = blackjackMatch({}, 'a', 'b');
+  room.join('c', 'c');
+  room.join('d', 'd');
+  room.answer('a', 'd', true);
+  end(room);
+  expect(room.view('a')).toMatchObject({ openRequests: [], table: { matchActive: false } });
+  expect([room.view('c').myRequest, room.view('d').myRequest]).toEqual([null, null]);
+  expect(() => room.answer('a', 'c', true)).toThrow('no longer open');
+  expect(jest.getTimerCount()).toBe(0);
+});
+
+test('when the host leaves a solo match, the late arrival becomes host and can start a match', () => {
+  for (const accepted of [false, true]) {
+    const room = blackjackMatch({}, 'a');
+    room.join('b', 'b');
+    if (accepted) room.answer('a', 'b', true);
+    room.leave('a');
+    expect(room.view('b')).toMatchObject({ hostId: 'b', myRequest: null, openRequests: [], startBlocked: null });
+    expect(jest.getTimerCount()).toBe(0);
+    room.start('b');
+    expect(room.view('b').table).toMatchObject({ round: 1, seats: [{ id: 'b', chips: 1000 }] });
+    room.leave('b');
+  }
+});
+
+test('the 10 seconds of a request leave the turn clock and the next deal alone', () => {
+  const room = blackjackMatch({}, 'a');
+  jest.advanceTimersByTime(5000);
+  room.join('b', 'b');
+  expect(room.view('a').msLeft).toBe(15_000);
+  jest.advanceTimersByTime(10_000);
+  expect(room.view('a')).toMatchObject({ openRequests: [], msLeft: 5000, table: { phase: 'betting' } });
+  jest.advanceTimersByTime(5000);
+  finishRound(room);
+  room.join('c', 'c');
+  jest.advanceTimersByTime(10_000);
+  expect(room.view('a')).toMatchObject({ openRequests: [], msLeft: 5000, table: { round: 1 } });
+  jest.advanceTimersByTime(5000);
+  expect(room.view('a').table!.round).toBe(2);
+});
+
+test('with no limit, a request that runs out starts no turn clock', () => {
+  const room = blackjackMatch({ responseSeconds: null }, 'a');
+  room.join('b', 'b');
+  expect(room.view('a').msLeft).toBeNull();
+  jest.advanceTimersByTime(60_000);
+  expect(room.view('a')).toMatchObject({ openRequests: [], msLeft: null, table: { round: 1, phase: 'betting' } });
+});
+
+test.each(['tienlen', 'poker'] as const)('a late arrival in %s makes no request', (game) => {
+  const room = roomWith(game, 'a', 'b');
+  startPlay(room);
+  room.join('c', 'c');
+  expect(room.view('a').openRequests).toEqual([]);
+  expect(room.view('c').myRequest).toBeNull();
+});
+
+test('the host ends a Blackjack match during a round or the wait after it, and no clock runs on', () => {
+  for (const between of [false, true]) {
+    const room = roomWith('blackjack', 'a', 'b');
+    room.start('a');
+    if (between) finishRound(room);
+    expect(() => room.endMatch('b')).toThrow('Only the host can end the match.');
+    room.endMatch('a');
+    expect(room.view('b')).toMatchObject({ msLeft: null, startBlocked: null, table: { matchActive: false, final: { endedByHost: true } } });
+    expect(jest.getTimerCount()).toBe(0);
+    room.start('a');
+    expect(room.view('b').table).toMatchObject({ round: 1, seats: [{ chips: 1000 }, { chips: 1000 }], final: null });
+    room.endMatch('a');
+  }
+});
+
+test('an eliminated host can still end the match', () => {
+  const room = roomWith('blackjack', 'a', 'b', 'c');
+  const seatOfHost = () => {
+    const table = room.view('a').table!;
+    if (table.game !== 'blackjack') throw new Error('wrong game');
+    return { ...table, me: table.seats[0] };
+  };
+  // Betting the most and always hitting soon costs the host all their chips.
+  while (!room.view('a').table || !seatOfHost().me.out) {
+    room.start('a');
+    room.act('a', { type: 'bet', amount: seatOfHost().bets!.max });
+    while (seatOfHost().playing) {
+      if (seatOfHost().turn === 'a') room.act('a', { type: 'hit' });
+      else jest.advanceTimersByTime(TURN_MS);
+    }
+  }
+  expect(seatOfHost().matchActive).toBe(true);
+  room.endMatch('a');
+  expect(seatOfHost()).toMatchObject({ matchActive: false, final: { endedByHost: true } });
 });

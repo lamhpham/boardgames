@@ -20,6 +20,8 @@ export function Blackjack({ room, table, nameOf, turnText, act, bar, nextRound }
   const [wanted, setWanted] = useState(0);
   const { playing, phase, dealer, dealerTotal } = table;
   const me = table.seats.find((s) => s.id === room.you);
+  // Late arrivals can take the places of players who left, so those go once their cards do. The oval fits six.
+  const seats = table.seats.filter((s) => s.cards.length > 0 || room.players.some((p) => p.id === s.id));
   let status = '';
   if (phase === 'betting') status = table.bets ? 'Place your bet' : 'Waiting for bets';
   if (phase === 'acting') status = turnText;
@@ -31,7 +33,7 @@ export function Blackjack({ room, table, nameOf, turnText, act, bar, nextRound }
       nameOf={nameOf}
       bar={bar}
       status={status}
-      seats={table.seats.map((s) => ({
+      seats={seats.map((s) => ({
         id: s.id,
         info: s.out ? 'Eliminated' : s.chips + ' chips',
         note: noteOf(s),
@@ -45,7 +47,7 @@ export function Blackjack({ room, table, nameOf, turnText, act, bar, nextRound }
       }))}
       middle={
         <>
-          <small>Round {table.round} of {table.maxRounds}</small>
+          <small>Round {table.round}</small>
           <p>Dealer{dealerTotal !== null && ': ' + dealerTotal + (dealerTotal > 21 ? ', bust' : '')}</p>
           {dealer.length > 0 && <Cards cards={dealer} />}
         </>
