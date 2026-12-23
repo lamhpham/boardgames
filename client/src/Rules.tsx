@@ -30,6 +30,7 @@ const RULES: Record<GameId, string[]> = {
     'You are eliminated when you run out of chips. There is no limit on the number of rounds.',
     'With friends, the last player with chips wins the match. If the last players run out in the same round, the dealer wins.',
     'You can also play alone, for as long as you have chips. When you run out, the dealer wins.',
+    'The host can end the match at any time, even when eliminated. Unfinished bets are returned first. With friends, the player with the most chips wins, and a tie is a draw. A match played alone then ends with your final chips and no winner.',
     'When someone arrives during a match, the host has 10 seconds to accept them. They then play from the next round with 1,000 chips. Without a yes they watch until the match ends, or leave and join again to ask once more. Nobody who already played in the match gets new chips in it.',
     settingsRule('every bet and every turn', MATCH_CHANGES),
     MATCH_DEAL,

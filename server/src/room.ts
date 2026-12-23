@@ -121,6 +121,13 @@ export class Room {
     this.changed();
   }
 
+  endMatch(id: string) {
+    if (id !== this.hostId) throw new RuleError('Only the host can end the match.');
+    if (!this.table.endMatch) throw new RuleError('Only a Blackjack match can be ended early.');
+    this.table.endMatch();
+    this.changed();
+  }
+
   act(id: string, action: unknown) {
     this.table.act(id, action);
     this.changed();

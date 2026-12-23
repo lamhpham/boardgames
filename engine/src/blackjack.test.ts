@@ -116,3 +116,56 @@ test('nobody is added during a round, without a match, or twice in one match', (
   expect(() => table.add('c')).toThrow('cannot join');
   expect(table.view('c').seats.map((s) => s.id)).toEqual(['a', 'b', 'c']);
 });
+
+/** Two hands of 11 and 19, against a dealer who holds 17. */
+const DOUBLE_DEAL = '5♠ 6♠ K♠ 9♠ 10♥ 7♥ 10♦';
+const chipsOf = (table: BlackjackTable) => table.view('a').seats.map((s) => s.chips);
+
+test('the host ends a match while betting: bets go back and a tie for the most chips is a draw', () => {
+  const table = new BlackjackTable();
+  table.start(['a', 'b'], [...DECK]);
+  table.act('b', bet(50));
+  table.endMatch();
+  expect(chipsOf(table)).toEqual([1000, 1000]);
+  expect(table.view('a')).toMatchObject({ playing: false, matchActive: false, final: { kind: 'draw', endedByHost: true } });
+});
+
+test('the host ends a match while acting: a doubled bet goes back before the most chips win', () => {
+  const table = new BlackjackTable();
+  playRound(table, '10♠ 7♠ 10♣ 9♣ 10♥ 8♥', { a: 10, b: 10 });
+  expect(chipsOf(table)).toEqual([990, 1010]);
+  table.start([], deckFor(DOUBLE_DEAL));
+  table.act('a', bet(10));
+  table.act('b', bet(100));
+  table.act('a', { type: 'double' });
+  expect(table.view('b')).toMatchObject({ turn: 'b', seats: [{ chips: 970, bet: 20 }, { chips: 910, bet: 100 }] });
+  table.endMatch();
+  expect(chipsOf(table)).toEqual([990, 1010]);
+  expect(table.view('a')).toMatchObject({ playing: false, turn: null, final: { kind: 'player', winner: 'b', endedByHost: true } });
+});
+
+test('the host ends a match between rounds: settled bets do not come back', () => {
+  const table = new BlackjackTable();
+  playRound(table, '10♠ 7♠ 10♣ 9♣ 10♥ 8♥', { a: 100, b: 10 });
+  table.endMatch();
+  expect(chipsOf(table)).toEqual([900, 1010]);
+  expect(table.view('a')).toMatchObject({ matchActive: false, final: { kind: 'player', winner: 'b', endedByHost: true } });
+  expect(() => table.endMatch()).toThrow('No match is being played.');
+});
+
+test('a match alone that the host ends keeps the final chips and has no winner', () => {
+  const table = new BlackjackTable();
+  playRound(table, '10♠ 9♠ 10♥ 8♥', { a: 100 });
+  table.start([], deckFor('5♠ 6♠ 10♥ 7♥'));
+  table.act('a', bet(100));
+  table.endMatch();
+  expect(chipsOf(table)).toEqual([1100]);
+  expect(table.view('a')).toMatchObject({ matchActive: false, final: { kind: 'none', endedByHost: true } });
+});
+
+test('a player alone who leaves ends the match without a winner', () => {
+  const table = new BlackjackTable();
+  table.start(['a'], [...DECK]);
+  table.leave('a');
+  expect(table.view('b')).toMatchObject({ playing: false, matchActive: false, final: { kind: 'none', endedByHost: false } });
+});

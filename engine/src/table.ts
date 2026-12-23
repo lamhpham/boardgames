@@ -29,6 +29,8 @@ export interface Table<View = unknown> {
   canAdd?(id: string): boolean;
   /** Adds a player to the active match, between its rounds. */
   add?(id: string): void;
+  /** Ends the match early. Only games whose match may be ended early have it. */
+  endMatch?(): void;
   view(viewer: string): View;
 }
 

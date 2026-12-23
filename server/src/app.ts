@@ -129,6 +129,7 @@ export function createApp() {
       }
     });
     on('start', () => myRoom(me.id).start(me.id));
+    on('endMatch', () => myRoom(me.id).endMatch(me.id));
     on('answer', (payload) => myRoom(me.id).answer(me.id, field(payload, 'id'), field(payload, 'accept') === true));
     on('act', (action) => myRoom(me.id).act(me.id, action));
 
