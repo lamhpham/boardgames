@@ -1,0 +1,22 @@
+/* PROTOTYPE, throwaway. */
+.proto { --bar: 3rem; }
+.proto .room { height: calc(100dvh - var(--bar)); overflow: hidden; }
+.switcher { position: fixed; z-index: 99; inset: auto 0 0; display: flex; align-items: center; justify-content: center; gap: 0.5rem; height: var(--bar); background: #fff; color: #000; font-size: 0.9rem; }
+.switcher b { min-width: 8.5rem; text-align: center; }
+.switcher button { min-height: 2.2rem; padding: 0 0.8rem; border: 1px solid #000; border-radius: 99px; background: #fff; box-shadow: none; color: #000; }
+.places { padding: 0; list-style: none; font-weight: 600; text-align: center; }
+
+.fan.movable { position: relative; flex: none; width: min(100% - 2rem, 62rem); height: calc(var(--card-w) * 1.4 + 0.6rem); margin: 1.4rem auto 2.4rem; padding: 0; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.movable > span {
+  --step: min(var(--card-w) * 0.68, (100% - var(--card-w)) / max(var(--m) - 1, 1));
+  position: absolute; left: calc(50% - (var(--step) * (var(--m) - 1) + var(--card-w)) / 2 + var(--i) * var(--step)); top: calc(var(--dip) * 1rem + var(--row) * var(--card-w) * 0.74);
+  rotate: calc(var(--turn) * 1deg); touch-action: none; cursor: grab; transition: left 0.2s, top 0.2s, rotate 0.2s;
+}
+.movable > .held-card { rotate: 0deg; cursor: grabbing; transition: rotate 0.12s; filter: drop-shadow(0 12px 8px rgb(0 0 0 / 0.45)); }
+.movable > .held-card .card { scale: 1.06; }
+.movable .card { cursor: inherit; }
+.movable.way-B > .held-card { translate: 0 calc(var(--card-w) * -0.55); }
+.fan.movable.two { height: calc(var(--card-w) * (1.4 + 0.74)); margin-bottom: 1rem; }
+@media (max-width: 44rem) {
+  .fan.movable { margin-block: 1.1rem 1.6rem; }
+}
