@@ -1,3 +1,4 @@
+import { BattleshipTable, PLACING_SECONDS, SEA_SIZE, shipSquares, touchingShips, type BattleshipView, type Ship } from './battleship';
 import { BlackjackTable, type BlackjackResult, type BlackjackView } from './blackjack';
 import { PokerTable, type PokerView } from './poker';
 import type { DuelResult } from './duel';
@@ -7,13 +8,13 @@ import { isFourPairChop, TienLenTable, type TienLenView } from './tienLen';
 
 export * from './cards';
 export * from './table';
-export { BOARD_SIZE, isFourPairChop };
-export type { BlackjackResult, BlackjackView, DuelResult, Mark, PokerView, TicTacToeView, TienLenView };
+export { BOARD_SIZE, isFourPairChop, PLACING_SECONDS, SEA_SIZE, shipSquares, touchingShips };
+export type { BattleshipView, BlackjackResult, BlackjackView, DuelResult, Mark, PokerView, Ship, TicTacToeView, TienLenView };
 
 export type CardTableView = TienLenView | BlackjackView | PokerView;
-export type TableView = CardTableView | TicTacToeView;
+export type TableView = CardTableView | TicTacToeView | BattleshipView;
 
-export type GameId = 'tienlen' | 'blackjack' | 'poker' | 'tictactoe';
+export type GameId = 'tienlen' | 'blackjack' | 'poker' | 'tictactoe' | 'battleship';
 
 interface GameInfo {
   name: string;
@@ -30,6 +31,7 @@ export const GAMES: Record<GameId, GameInfo> = {
   blackjack: { name: 'Blackjack', minPlayers: 1, seats: 6, hasMatches: true, create: () => new BlackjackTable() },
   poker: { name: 'Poker', minPlayers: 2, seats: 6, hasMatches: true, create: () => new PokerTable() },
   tictactoe: { name: 'Tic-tac-toe', minPlayers: 2, seats: 2, hasMatches: false, create: () => new TicTacToeTable() },
+  battleship: { name: 'Battleship', minPlayers: 2, seats: 2, hasMatches: false, create: (chance) => new BattleshipTable(chance) },
 };
 
 /** For exactly two Players: nobody chooses a maximum, and the Room draws who goes first. */

@@ -1,7 +1,8 @@
 import { useRef, useState, type ReactNode } from 'react';
 import { BOARD_SIZE, type TicTacToeView } from '@cards/engine';
+import { DuelResult } from './DuelResult';
 import { Mark } from './Mark';
-import type { TableProps } from './Room';
+import type { DuelProps } from './Room';
 import { isTouch, squareBeside, squareName } from './squares';
 import { TimeLeft } from './Table';
 
@@ -9,29 +10,10 @@ const SQUARES = BOARD_SIZE * BOARD_SIZE;
 const EMPTY_BOARD = Array<null>(SQUARES).fill(null);
 const CENTRE = (SQUARES - 1) / 2;
 
-interface Props extends Omit<TableProps<TicTacToeView | null>, 'turnText'> {
-  /** Lies on top of the page while nobody plays, or null. */
-  panel: ReactNode;
-  /** Stands in for the moves between rounds. */
-  nextRound: ReactNode;
-}
-
-function resultText({ result, round, seats }: TicTacToeView, you: string, nameOf: (id: string) => string) {
-  const { winner, reason } = result!;
-  const title = winner === null ? `Round ${round} is a draw.` : `${winner === you ? 'You win' : nameOf(winner) + ' wins'} round ${round}.`;
-  const loser = seats.some((s) => s.id === you) && winner !== you ? 'You' : 'The other player';
-  const why = {
-    line: 'Five or more in a row.',
-    full: 'The board is full.',
-    time: loser + ' ran out of time.',
-    gaveUp: loser + ' gave up.',
-    left: loser + ' left.',
-  }[reason];
-  return <><b>{title}</b> {why}</>;
-}
+const REASONS = { line: 'Five or more in a row.', full: 'The board is full.' };
 
 /** A page from a school notebook. It looks the same before, during and after a round, so nothing jumps. */
-export function TicTacToe({ room, table, nameOf, act, bar, panel, nextRound }: Props) {
+export function TicTacToe({ room, table, nameOf, act, bar, panel, nextRound }: DuelProps<TicTacToeView>) {
   const { you } = room;
   const [aimed, setAimed] = useState({ round: 0, square: -1 });
   const [cursor, setCursor] = useState(CENTRE);
@@ -54,7 +36,7 @@ export function TicTacToe({ room, table, nameOf, act, bar, panel, nextRound }: P
   if (table?.playing) {
     if (aim !== null) status = `Tap again to place ${myMark} at ${squareName(aim, BOARD_SIZE)}.`;
     else status = (myTurn ? `Your turn. You are ${myMark}.` : `${nameOf(table.turn!)}’s turn.`) + (table.last === null ? '' : ` Last: ${squareName(table.last, BOARD_SIZE)}`);
-  } else if (table) status = resultText(table, you, nameOf);
+  } else if (table) status = <DuelResult table={table} you={you} nameOf={nameOf} reasons={REASONS} />;
 
   const other = room.players.find((p) => p.id !== you);
   const person = (id: string, name: string, connected: boolean) => (

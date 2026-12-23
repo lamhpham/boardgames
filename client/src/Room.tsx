@@ -2,6 +2,7 @@ import { useRef, useState, type ReactNode } from 'react';
 import { GAMES, isForTwo, playersOver, type BlackjackResult, type Card, type RoomView, type Settings } from '@cards/engine';
 import type { Run } from './App';
 import { Avatar } from './Avatar';
+import { Battleship } from './Battleship';
 import { Blackjack, noteOf } from './Blackjack';
 import { Cards } from './Card';
 import { Confirm, type Question } from './Confirm';
@@ -27,6 +28,12 @@ export interface TableProps<View> {
 export interface MatchProps<View> extends TableProps<View> {
   /** Stands in for the moves between rounds. */
   nextRound: ReactNode;
+}
+
+/** For two, the table looks the same before the first round, so it can be missing. */
+export interface DuelProps<View> extends Omit<MatchProps<View | null>, 'turnText'> {
+  /** Lies on top of the board while nobody plays, or null. */
+  panel: ReactNode;
 }
 
 type Asking = 'leave' | 'giveUp' | 'endMatch' | { maxPlayers: number };
@@ -123,6 +130,8 @@ export function Room({ room, run, leave }: { room: LiveRoom; run: Run; leave: ()
       {lateArrivals}
       {room.game === 'tictactoe' ? (
         <TicTacToe {...props} table={table?.game === 'tictactoe' ? table : null} panel={panelOpen ? panel : null} nextRound={nextRound} />
+      ) : room.game === 'battleship' ? (
+        <Battleship {...props} table={table?.game === 'battleship' ? table : null} panel={panelOpen ? panel : null} nextRound={nextRound} />
       ) : table?.game === 'tienlen' && table.playing ? <TienLen {...props} table={table} /> : table?.game === 'poker' && table.matchActive ? (
         <Poker {...props} table={table} nextRound={nextRound} />
       ) : table?.game === 'blackjack' && table.matchActive ? (

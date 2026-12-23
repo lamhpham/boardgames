@@ -1,6 +1,6 @@
 # boardgames
 
-Private rooms for playing Tien Len, Blackjack, Poker and Tic-tac-toe with friends. Terms are defined in `GLOSSARY.md`.
+Private rooms for playing Tien Len, Blackjack, Poker, Tic-tac-toe and Battleship with friends. Terms are defined in `GLOSSARY.md`.
 
 ## Run
 

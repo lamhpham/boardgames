@@ -218,9 +218,9 @@ export class Room {
       this.stopClock();
       this.dealDue = false;
       if (this.table.playing && this.players.length) {
-        const { responseSeconds } = this.settings;
-        if (responseSeconds !== null) {
-          this.runClock(responseSeconds, () => {
+        const { stepSeconds = this.settings.responseSeconds } = this.table;
+        if (stepSeconds !== null) {
+          this.runClock(stepSeconds, () => {
             this.table.timeout();
             this.changed();
           });

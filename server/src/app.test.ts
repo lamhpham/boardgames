@@ -346,3 +346,40 @@ test('a Tic-tac-toe room is for exactly two', async () => {
   expect(a.state.room).toBeNull();
   expect(await a.send('create', { ...choice('tictactoe'), responseSeconds: 15 })).toMatch('Choose a response time');
 });
+
+test('two players place their Fleets, and each gets only their own until the round is over', async () => {
+  const [a, b] = [await player(), await player()];
+  expect(await a.send('create', choice('battleship'))).toBeNull();
+  expect(await b.send('join', a.state.room!.code)).toBeNull();
+  await b.send('ready', true);
+  expect(await a.send('start')).toBeNull();
+  // Answered after the start was broadcast, so b has it too.
+  await b.send('ready', true);
+  const table = ({ state }: typeof a) => {
+    const { table } = state.room!;
+    if (table?.game !== 'battleship') throw new Error('wrong game');
+    return table;
+  };
+  for (const p of [a, b]) expect(Object.keys(table(p).fleets)).toEqual([p.me.id]);
+
+  const fleet = table(a).fleets[a.me.id];
+  // Both on the first square, so they touch wherever the others are.
+  const touching = fleet.map((ship) => (ship.length === 3 ? { ...ship, square: 0 } : ship));
+  expect(await a.send('act', { type: 'arrange', fleet: touching })).toBeNull();
+  expect(await a.send('act', { type: 'ready' })).toBe('Ships cannot touch, not even diagonally.');
+  expect(await a.send('act', { type: 'arrange', fleet: fleet.slice(1) })).toBe('A fleet has five ships, of 5, 4, 3, 3 and 2 squares.');
+  expect(table(a).fleets[a.me.id]).toEqual(touching);
+  expect(await a.send('act', { type: 'arrange', fleet })).toBeNull();
+  for (const p of [a, b]) expect(await p.send('act', { type: 'ready' })).toBeNull();
+  await a.send('ready', true);
+  for (const p of [a, b]) {
+    expect(table(p)).toMatchObject({ playing: true, placing: false });
+    expect(Object.keys(table(p).fleets)).toEqual([p.me.id]);
+  }
+
+  expect(await b.send('act', { type: 'giveUp' })).toBeNull();
+  await a.send('ready', true);
+  expect(table(a)).toMatchObject({ result: { winner: a.me.id, reason: 'gaveUp' }, points: { [a.me.id]: 1, [b.me.id]: 0 } });
+  expect(table(a).fleets).toEqual(table(b).fleets);
+  expect(table(a).fleets[a.me.id]).toEqual(fleet);
+});

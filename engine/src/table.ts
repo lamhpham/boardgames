@@ -25,6 +25,8 @@ export interface Table<View = unknown> {
   readonly matchActive: boolean;
   /** Changes whenever the turn clock must restart. */
   readonly step: number;
+  /** The table's own limit for the current step: null for none. Without it, the Response Time applies. */
+  readonly stepSeconds?: number | null;
   /** Starts the next round. The ids are ignored while a match is active. */
   start(ids: string[], deck: Card[]): void;
   act(id: string, action: unknown): void;
