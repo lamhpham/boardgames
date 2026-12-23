@@ -240,6 +240,26 @@ test('a player removed while disconnected is told on the next connection, before
   expect(order).toEqual(['removed', 'room']);
 });
 
+test('a player who comes back more than an hour after the removal is no longer told', async () => {
+  for (const [minutes, times] of [[59, 1], [60, 0]]) {
+    const { host, last } = await hostWithFriends();
+    last.socket.disconnect();
+    await new Promise<void>((done) => host.socket.on('room', (r: RoomView | null) => r?.players[2]?.connected === false && done()));
+    jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate', 'queueMicrotask'] });
+    try {
+      expect(await host.send('settings', { maxPlayers: 2, responseSeconds: 20, removed: [last.me.id] })).toBeNull();
+      jest.advanceTimersByTime(minutes * 60_000);
+    } finally {
+      jest.useRealTimers();
+    }
+    const told = removals(last.socket);
+    last.socket.auth = { token: last.me.token };
+    last.socket.connect();
+    await new Promise((done) => last.socket.once('room', done));
+    expect(told).toHaveLength(times);
+  }
+});
+
 test('missing or invalid settings are refused with a message, and no room is made', async () => {
   const a = await player();
   const tienlen = { game: 'tienlen', maxPlayers: 4, responseSeconds: 20 };
