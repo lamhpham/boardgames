@@ -1,5 +1,5 @@
 import { useRef, useState, type ReactNode } from 'react';
-import { GAMES, isForTwo, playersOver, type BlackjackResult, type Card, type RoomView, type Settings } from '@cards/engine';
+import { DEAL_SECONDS, GAMES, isForTwo, playersOver, type BlackjackResult, type Card, type RoomView, type Settings } from '@cards/engine';
 import type { Run } from './App';
 import { Avatar } from './Avatar';
 import { Battleship } from './Battleship';
@@ -8,10 +8,12 @@ import { Cards } from './Card';
 import { Confirm, type Question } from './Confirm';
 import { LateArrivals } from './LateArrivals';
 import { Poker } from './Poker';
+import { ResultPanel } from './ResultPanel';
 import { Rules } from './Rules';
 import { FirstField, SettingsFields } from './SettingsFields';
 import { firstText, settingsText } from './settingsText';
-import { NextRound, type LiveRoom } from './Table';
+import { useShotEffects } from './shotEffects';
+import { NextRound, TimeLeft, type LiveRoom } from './Table';
 import { TicTacToe } from './TicTacToe';
 import { TienLen } from './TienLen';
 import { useTurnSignal } from './turnSignal';
@@ -30,8 +32,10 @@ export interface MatchProps<View> extends TableProps<View> {
   nextRound: ReactNode;
 }
 
-/** For two, the table looks the same before the first round, so it can be missing. */
+/** For two, the table looks the same before the first round, so it can be missing. It is for someone who was not in the last round, too. */
 export interface DuelProps<View> extends Omit<MatchProps<View | null>, 'turnText'> {
+  /** Of everyone in the Room, also when the table is missing. */
+  points: Record<string, number>;
   /** Lies on top of the board while nobody plays, or null. */
   panel: ReactNode;
 }
@@ -39,18 +43,21 @@ export interface DuelProps<View> extends Omit<MatchProps<View | null>, 'turnText
 type Asking = 'leave' | 'giveUp' | 'endMatch' | { maxPlayers: number };
 
 export function Room({ room, run, leave }: { room: LiveRoom; run: Run; leave: () => void }) {
-  const { table, you, hostId } = room;
+  const { you, hostId } = room;
+  const { table: latest, fresh } = useShotEffects(room);
+  const forTwo = isForTwo(room.game);
+  // A new second player must not take the last round for their own.
+  const table = forTwo && !latest?.seats.some((s) => s.id === you) ? null : latest;
   const [asking, setAsking] = useState<Asking | null>(null);
   const [changing, setChanging] = useState(false);
-  /** The round after which the Room panel was opened over the result. */
-  const [panelAfter, setPanelAfter] = useState<number | null>(null);
+  /** What a player opened after this round, or null for the board. */
+  const [chosen, setChosen] = useState<{ round: number; panel: 'room' | null } | null>(null);
   const rules = useRef<HTMLDialogElement>(null);
   const { muted, toggleMuted } = useTurnSignal(table, you);
   const nameOf = (id: string) => room.players.find((p) => p.id === id)?.name ?? 'Player who left';
   const underWay = table !== null && (table.playing || ('matchActive' in table && table.matchActive));
   // Spectators, eliminated players and those who have finished their hand have nothing left to lose.
   const canLose = underWay && table.seats.some((s) => s.id === you && !('out' in s && s.out));
-  const forTwo = isForTwo(room.game);
   const canGiveUp = canLose && forTwo;
   const canEnd = table?.game === 'blackjack' && table.matchActive && you === hostId;
 
@@ -97,9 +104,16 @@ export function Room({ room, run, leave }: { room: LiveRoom; run: Run; leave: ()
   // Forgotten, or it would come back in the next match.
   if (asking && !question) setAsking(null);
 
-  // For two, the result stays in view on the board, unless something keeps the next round from starting.
-  const canOpenPanel = forTwo && table !== null && !table.playing && room.startBlocked === null;
-  const panelOpen = !table?.playing && (!canOpenPanel || panelAfter === table.round);
+  /** What lies on top of the board. Between two rounds, a player can close it to look at the board. */
+  let open: 'room' | 'result' | null = table?.playing ? null : 'room';
+  const canClose = forTwo && table !== null && !table.playing;
+  if (canClose) {
+    if (chosen?.round === table.round) open = chosen.panel;
+    else if (table.game === 'battleship') open = 'result';
+    // For Tic-tac-toe the result is above the board, so only what keeps the next round from starting may cover it.
+    else if (!room.startBlocked) open = null;
+  }
+  const choose = (panel: 'room' | null) => table && setChosen({ round: table.round, panel });
 
   const bar = (
     <>
@@ -107,7 +121,7 @@ export function Room({ room, run, leave }: { room: LiveRoom; run: Run; leave: ()
       <button onClick={() => rules.current?.showModal()}>Rules</button>
       <button aria-label="Mute sound" aria-pressed={muted} title={muted ? 'Sound is off' : 'Sound is on'} onClick={toggleMuted}>{muted ? '🔇' : '🔊'}</button>
       {canGiveUp && <button onClick={() => setAsking('giveUp')}>Give up</button>}
-      {canOpenPanel && <button aria-expanded={panelOpen} onClick={() => setPanelAfter(panelOpen ? null : table.round)}>Room</button>}
+      {canClose && <button aria-expanded={open === 'room'} onClick={() => choose(open === 'room' ? null : 'room')}>Room</button>}
       {canEnd && <button onClick={() => setAsking('endMatch')}>End match</button>}
     </>
   );
@@ -120,25 +134,38 @@ export function Room({ room, run, leave }: { room: LiveRoom; run: Run; leave: ()
     act: (action: unknown) => run('act', action),
     bar,
   };
+  const points = latest && 'points' in latest ? latest.points : {};
   const { first } = room.settings;
-  const nextRound = room.deadline !== null && (
-    <>
-      {/* The open panel shows it too. */}
-      {first && !panelOpen && (you === hostId
-        ? <FirstField settings={room.settings} disabled={changing} onChange={changeSettings} />
-        : <span className="goes-first">Who goes first: <b>{firstText(first, false)}</b></span>)}
-      <NextRound deadline={room.deadline} deal={you === hostId && !(forTwo && panelOpen) ? () => void run('start') : null} label={forTwo ? 'Start now' : undefined} />
-    </>
-  );
-  const panel = <RoomPanel room={room} run={run} nameOf={nameOf} changing={changing} changeSettings={changeSettings} />;
+  const goesFirst = first && (you === hostId
+    ? <FirstField settings={room.settings} disabled={changing} onChange={changeSettings} />
+    : <span className="goes-first">Who goes first: <b>{firstText(first, false)}</b></span>);
+  const { deadline, startBlocked } = room;
+  const start = you === hostId && !startBlocked ? () => void run('start') : null;
+  const blocked = startBlocked && <span className="next" role="status">{startBlocked}</span>;
+  /** The bar between rounds. An open panel for two has these choices itself. */
+  let nextRound: ReactNode = deadline !== null && <NextRound deadline={deadline} deal={forTwo ? null : start} />;
+  if (open === 'result') nextRound = null;
+  else if (forTwo && !open) nextRound = <>{goesFirst}{blocked || (deadline !== null && <NextRound deadline={deadline} deal={start} label="Start now" />)}</>;
+  const panel = open === 'result' && table?.game === 'battleship' ? (
+    <ResultPanel
+      table={table}
+      you={you}
+      nameOf={nameOf}
+      goesFirst={goesFirst}
+      next={blocked || (deadline !== null && (start
+        ? <button className="primary" onClick={start}>Next round <TimeLeft deadline={deadline} total={DEAL_SECONDS} /></button>
+        : <NextRound deadline={deadline} deal={null} />))}
+      onClose={() => choose(null)}
+    />
+  ) : <RoomPanel room={room} run={run} nameOf={nameOf} changing={changing} changeSettings={changeSettings} />;
 
   return (
     <main className="room" aria-label={GAMES[room.game].name}>
       {lateArrivals}
       {room.game === 'tictactoe' ? (
-        <TicTacToe {...props} table={table?.game === 'tictactoe' ? table : null} panel={panelOpen ? panel : null} nextRound={nextRound} />
+        <TicTacToe {...props} points={points} table={table?.game === 'tictactoe' ? table : null} panel={open && panel} nextRound={nextRound} />
       ) : room.game === 'battleship' ? (
-        <Battleship {...props} table={table?.game === 'battleship' ? table : null} panel={panelOpen ? panel : null} nextRound={nextRound} />
+        <Battleship {...props} points={points} fresh={fresh} table={table?.game === 'battleship' ? table : null} panel={open && panel} nextRound={nextRound} />
       ) : table?.game === 'tienlen' && table.playing ? <TienLen {...props} table={table} /> : table?.game === 'poker' && table.matchActive ? (
         <Poker {...props} table={table} nextRound={nextRound} />
       ) : table?.game === 'blackjack' && table.matchActive ? (

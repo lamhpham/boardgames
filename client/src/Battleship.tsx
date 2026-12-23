@@ -6,17 +6,16 @@ import { MovableShips } from './MovableShips';
 import type { DuelProps } from './Room';
 import { reducedMotion, Sea, Ships } from './Sea';
 import { SeaSquares } from './SeaSquares';
-import { useFreshShots } from './shotEffects';
 import { squareName } from './squares';
 import { TimeLeft } from './Table';
 
 const OWN_WATER = 47;
 const ENEMY_WATER = 11;
 
-const REASONS = { sunk: 'The whole fleet is sunk.' };
+export const SHIP_REASONS = { sunk: 'The whole fleet is sunk.' };
 
 /** Two seas drawn as pixel art. Before the shooting there is only your own. */
-export function Battleship({ room, table, nameOf, act, bar, panel, nextRound }: DuelProps<BattleshipView>) {
+export function Battleship({ room, table, points, fresh, nameOf, act, bar, panel, nextRound }: DuelProps<BattleshipView> & { fresh: Shot[] }) {
   const { you } = room;
   /** Your Fleet as you just left it, until the server has answered. */
   const [draft, setDraft] = useState<Ship[] | null>(null);
@@ -35,8 +34,6 @@ export function Battleship({ room, table, nameOf, act, bar, panel, nextRound }: 
   const enemyShots = shots.filter((shot) => shot.by !== you);
   const myTurn = table?.turn === you;
 
-  const fresh = useFreshShots(room.connection, table?.round ?? 0, shots);
-
   /** The ship that this Shot sank. */
   const sunkBy = (shot: Shot) => {
     const until = shots.slice(0, shots.indexOf(shot) + 1).filter((s) => s.by === shot.by);
@@ -51,9 +48,6 @@ export function Battleship({ room, table, nameOf, act, bar, panel, nextRound }: 
     waters.current!.animate(path.map(([x, y]) => ({ translate: `${x}px ${y}px` })), { duration: 420, delay: 380 });
   }, [lastSinking]);
 
-  /** The result waits for the last explosion. */
-  const result = fresh.length ? null : table?.result;
-  const openPanel = table?.result && !result ? null : panel;
   // Only until the next Shot, so an old choice never comes back.
   const aim = myTurn && aimed.round === table.round && aimed.shots === shots.length ? aimed.square : null;
 
@@ -92,18 +86,18 @@ export function Battleship({ room, table, nameOf, act, bar, panel, nextRound }: 
 
   const other = room.players.find((p) => p.id !== you);
   let status: ReactNode = 'Hide your fleet, then find the other one.';
-  if (table && result) status = <DuelResult table={table} you={you} nameOf={nameOf} reasons={REASONS} />;
+  if (table?.result) status = <DuelResult table={table} you={you} nameOf={nameOf} reasons={SHIP_REASONS} />;
   else if (placing && locked) status = `Your fleet is locked. Waiting for ${nameOf(enemy)}.`;
   else if (placing) status = touching ? 'Ships cannot touch. Move the red ones.' : 'Drag a ship to move it. Tap it to turn it.';
   else if (aim !== null) status = `Tap again to fire at ${squareName(aim, SEA_SIZE)}.`;
   else if (table) status = shooting(table.turn);
 
   function captain(id: string, connected: boolean) {
-    const points = table?.points[id] ?? 0;
+    const score = points[id] ?? 0;
     const busy = placing ? !isReady(id) : table?.turn === id;
     // While placing, both have the same time, so one clock is enough.
     const seconds = placing ? (id === you ? PLACING_SECONDS : null) : busy ? room.settings.responseSeconds : null;
-    let about = points + (points === 1 ? ' point' : ' points');
+    let about = score + (score === 1 ? ' point' : ' points');
     if (placing) about = busy ? 'Placing' : '✓ Ready';
     if (!connected) about = 'Reconnecting';
     return (
@@ -137,7 +131,7 @@ export function Battleship({ room, table, nameOf, act, bar, panel, nextRound }: 
                 <div className="fit">
                   <Sea label="Enemy waters" seed={ENEMY_WATER}>
                     <Ships fleet={enemyFleet} shots={myShots} fresh={fresh} />
-                    <SeaSquares fleet={enemyFleet} shots={myShots} fresh={fresh} known={!table.playing} aim={aim} onPress={myTurn ? press : undefined} inert={openPanel !== null} />
+                    <SeaSquares fleet={enemyFleet} shots={myShots} fresh={fresh} known={!table.playing} aim={aim} onPress={myTurn ? press : undefined} inert={panel !== null} />
                   </Sea>
                 </div>
               </section>
@@ -146,7 +140,7 @@ export function Battleship({ room, table, nameOf, act, bar, panel, nextRound }: 
                 <div className="fit">
                   <Sea label="Your fleet" seed={OWN_WATER}>
                     <Ships fleet={fleet} shots={enemyShots} fresh={fresh} />
-                    <SeaSquares fleet={fleet} shots={enemyShots} fresh={fresh} known inert={openPanel !== null} />
+                    <SeaSquares fleet={fleet} shots={enemyShots} fresh={fresh} known inert={panel !== null} />
                   </Sea>
                 </div>
               </section>
@@ -156,7 +150,7 @@ export function Battleship({ room, table, nameOf, act, bar, panel, nextRound }: 
           <div className="sinkings" aria-hidden>
             {sinkings.map((shot) => <p key={shots.indexOf(shot)} className={shot.by === you ? '' : 'loss'}>{shot.by === you ? `You sank the ${sunkBy(shot)!.id}!` : `Your ${sunkBy(shot)!.id} is sunk!`}</p>)}
           </div>
-          {openPanel}
+          {panel}
         </div>
       </div>
       <footer className="dock two-rows">

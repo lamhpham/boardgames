@@ -53,6 +53,8 @@
   --buoy: #f3f8fc;
   --under-fire: #e2574c;
   --smoke: #66707e;
+  --victory: #7fd6a2;
+  --defeat: #ff8e80;
   --display: 'Chakra Petch', 'Be Vietnam Pro', sans-serif;
   --card-w: 3.6rem;
   --chip-w: 1.3rem;
@@ -372,6 +374,14 @@ dialog { padding: 1.25rem; border: 0; border-radius: 8px; background: var(--shel
 .invite b { letter-spacing: 0.12em; }
 .room-panel input { width: 100%; margin-top: 0.4rem; min-height: 2.75rem; padding: 0 0.75rem; border: 1px solid var(--line); border-radius: 6px; background: var(--shell); }
 .room-panel li:has(.held) { flex-wrap: wrap; row-gap: 0.35rem; }
+.waters > .result-panel { width: min(24rem, 100%); animation: rise 0.3s ease-out; }
+/* Plain, so that both buttons fit side by side on a phone. */
+.result-panel .time { min-width: 0; padding: 0; background: none; font: inherit; }
+.victory h1 { color: var(--victory); }
+.defeat h1 { color: var(--defeat); }
+.result-panel .settings { padding-top: 0.6rem; border-top: 1px solid var(--line); }
+.result-panel .settings > * { grid-column: 1 / -1; }
+@keyframes rise { from { translate: 0 1rem; opacity: 0; } }
 .delta { font-size: 1.1rem; }
 .held { display: flex; flex: 1 0 100%; align-items: center; gap: 0.7rem; font-size: 0.9rem; line-height: 1.2; --card-w: 1.9rem; }
 .held .spread { flex: 0 1 calc(var(--n) * (var(--card-w) + var(--gap))); justify-content: start; }

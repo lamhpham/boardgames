@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { BOARD_SIZE, type TicTacToeView } from '@cards/engine';
 import { DuelResult } from './DuelResult';
 import { Mark } from './Mark';
@@ -13,9 +13,11 @@ const CENTRE = (SQUARES - 1) / 2;
 const REASONS = { line: 'Five or more in a row.', full: 'The board is full.' };
 
 /** A page from a school notebook. It looks the same before, during and after a round, so nothing jumps. */
-export function TicTacToe({ room, table, nameOf, act, bar, panel, nextRound }: DuelProps<TicTacToeView>) {
+export function TicTacToe({ room, table, points, nameOf, act, bar, panel, nextRound }: DuelProps<TicTacToeView>) {
   const { you } = room;
   const [aimed, setAimed] = useState({ round: 0, square: -1 });
+  /** Whether the last press came from a finger or a pen. The click itself does not say so in every browser. */
+  const touched = useRef(false);
   const { onKeyDown, squareProps } = useArrowKeys(BOARD_SIZE, CENTRE);
   const board = table?.board ?? EMPTY_BOARD;
   const myTurn = table?.turn === you;
@@ -42,7 +44,7 @@ export function TicTacToe({ room, table, nameOf, act, bar, panel, nextRound }: D
     <li className={(id === you ? 'mine' : '') + (table?.turn === id ? ' active' : '')} aria-current={table?.turn === id}>
       <b>{name}</b>
       {markOf(id) && <span role="img" aria-label={'Plays ' + markOf(id)}><Mark mark={markOf(id)!} /></span>}
-      {connected ? <Tally points={table?.points[id] ?? 0} /> : <small>Reconnecting</small>}
+      {connected ? <Tally points={points[id] ?? 0} /> : <small>Reconnecting</small>}
       {table?.turn === id && room.deadline !== null && room.settings.responseSeconds !== null && <TimeLeft deadline={room.deadline} total={room.settings.responseSeconds} />}
     </li>
   );
@@ -63,6 +65,7 @@ export function TicTacToe({ room, table, nameOf, act, bar, panel, nextRound }: D
             aria-label="Board, 15 by 15. The arrow keys move between squares."
             inert={panel !== null}
             onKeyDown={onKeyDown}
+            onPointerDown={(e) => { touched.current = isTouch(e); }}
           >
             {board.map((mark, square) => (
               <button
@@ -70,7 +73,8 @@ export function TicTacToe({ room, table, nameOf, act, bar, panel, nextRound }: D
                 className={[!mark && 'free', square === table?.last && 'newest', table?.line.includes(square) && 'winning', square === aim && 'aimed'].filter(Boolean).join(' ')}
                 aria-label={squareName(square, BOARD_SIZE) + ', ' + (mark ?? (square === aim ? 'chosen' : 'empty'))}
                 {...squareProps(square)}
-                onClick={(e) => press(square, isTouch(e))}
+                // The keyboard clicks without a pointer, which detail 0 shows.
+                onClick={(e) => press(square, touched.current && e.detail !== 0)}
               >
                 {mark ? <Mark mark={mark} square={square} /> : myTurn && <Mark mark={myMark!} square={square} />}
               </button>
