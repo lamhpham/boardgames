@@ -6,6 +6,7 @@ import { Blackjack, noteOf } from './Blackjack';
 import { Cards } from './Card';
 import { Poker } from './Poker';
 import { Rules } from './Rules';
+import { SettingsFields } from './SettingsFields';
 import { settingsText } from './settingsText';
 import { NextRound, type LiveRoom } from './Table';
 import { TienLen } from './TienLen';
@@ -173,7 +174,12 @@ function RoomPanel({ room, run, nameOf }: { room: RoomView; run: Run; nameOf: (i
 
   return (
     <section className="room-panel" aria-label="Room">
-      <header><h1>{title}<small>{settingsText(room.settings)}</small></h1><span>{room.players.length} of {maxPlayers}</span></header>
+      <header><h1>{title}{you !== hostId && <small>{settingsText(room.settings)}</small>}</h1><span>{room.players.length} of {maxPlayers}</span></header>
+      {you === hostId && (
+        <div className="settings">
+          <SettingsFields game={room.game} settings={room.settings} onChange={(settings) => void run('settings', settings)} />
+        </div>
+      )}
       <ul>
         {shared && shared.cards.length > 0 && <li><b>{shared.label}</b><CardLine {...shared} /></li>}
         {rows.map(({ id, place, delta, about, line }) => {

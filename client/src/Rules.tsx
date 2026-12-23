@@ -2,8 +2,10 @@ import type { GameId } from '@cards/engine';
 
 const MATCH_DEAL = 'The host starts each match. After that, the next round is dealt 15 seconds after the last result. The host can deal sooner.';
 
-const settingsRule = (covers: string) =>
-  `The host chooses the maximum number of players and the response time: 10, 20 or 30 seconds, or no limit. It covers ${covers}. With no limit, a connected player is waited for however long it takes. A lost seat is freed after 30 seconds in any case.`;
+const MATCH_CHANGES = 'before the first match and after a match ends';
+
+const settingsRule = (covers: string, changes: string) =>
+  `The host chooses the maximum number of players and the response time: 10, 20 or 30 seconds, or no limit. The host can change both ${changes}. The response time covers ${covers}. With no limit, a connected player is waited for however long it takes. A lost seat is freed after 30 seconds in any case.`;
 
 const RULES: Record<GameId, string[]> = {
   tienlen: [
@@ -17,7 +19,7 @@ const RULES: Record<GameId, string[]> = {
     'Four players score +3, +1, −1, −3. Three score +2, 0, −2. Two score +1, −1. If someone wins before you play a card, you lose double.',
     'A straight from 3 to A, four 2s, five pairs in a row or any six pairs win at once.',
     'If time runs out, you pass, or play your lowest card when you lead.',
-    settingsRule('every turn'),
+    settingsRule('every turn', 'before the first round and between rounds'),
     'The host starts the first round. The next ones are dealt 15 seconds after the last result, once there are two players and everyone but the host is ready. The host can deal sooner.',
   ],
   blackjack: [
@@ -26,7 +28,7 @@ const RULES: Record<GameId, string[]> = {
     'Get closer to 21 than the dealer without going over. Hit takes a card, stand stops, double doubles your bet for exactly one more card.',
     'The dealer stands on 17. Blackjack pays 3 to 2.',
     'You are eliminated when you run out of chips. The last player left wins, or the one with the most chips after 20 rounds.',
-    settingsRule('every bet and every turn'),
+    settingsRule('every bet and every turn', MATCH_CHANGES),
     MATCH_DEAL,
   ],
   poker: [
@@ -35,7 +37,7 @@ const RULES: Record<GameId, string[]> = {
     'Blinds start at 5/10 and double every 5 rounds.',
     'If time runs out, you check when you can and fold when you cannot.',
     'You are eliminated when you run out of chips. The last player left wins the match.',
-    settingsRule('every turn'),
+    settingsRule('every turn', MATCH_CHANGES),
     MATCH_DEAL,
   ],
 };

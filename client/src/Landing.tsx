@@ -1,9 +1,9 @@
 import { useRef, useState } from 'react';
-import { defaultSettings, GAMES, parseCards, RESPONSE_SECONDS, type GameId } from '@cards/engine';
+import { defaultSettings, GAMES, parseCards, type GameId } from '@cards/engine';
 import type { Run } from './App';
 import { Cards } from './Card';
 import { Rules } from './Rules';
-import { secondsText } from './settingsText';
+import { SettingsFields } from './SettingsFields';
 import { send } from './socket';
 
 const INTRO: Record<GameId, { cards: string; text: string }> = {
@@ -19,7 +19,6 @@ export function Landing({ run }: { run: Run }) {
   const [problem, setProblem] = useState<string | null>(null);
   const [game, setGame] = useState<GameId>('tienlen');
   const [settings, setSettings] = useState(() => defaultSettings('tienlen'));
-  const { minPlayers, seats } = GAMES[game];
   const dialog = useRef<HTMLDialogElement>(null);
   return (
     <main className="landing">
@@ -72,21 +71,7 @@ export function Landing({ run }: { run: Run }) {
         <h2 id="create-title">{GAMES[game].name}</h2>
         <p>{INTRO[game].text}</p>
         <form method="dialog">
-          <label>
-            Maximum players
-            <select value={settings.maxPlayers} onChange={(e) => setSettings({ ...settings, maxPlayers: Number(e.target.value) })}>
-              {Array.from({ length: seats - minPlayers + 1 }, (_, i) => <option key={i}>{minPlayers + i}</option>)}
-            </select>
-          </label>
-          <label>
-            Response time
-            <select
-              value={String(settings.responseSeconds)}
-              onChange={(e) => setSettings({ ...settings, responseSeconds: RESPONSE_SECONDS[e.target.selectedIndex] })}
-            >
-              {RESPONSE_SECONDS.map((seconds) => <option key={seconds} value={String(seconds)}>{secondsText(seconds)}</option>)}
-            </select>
-          </label>
+          <SettingsFields game={game} settings={settings} onChange={setSettings} />
           <p>Anyone with the link can join.</p>
           <button>Cancel</button>
           <button className="primary" onClick={() => void run('create', { game, ...settings })}>Create room</button>

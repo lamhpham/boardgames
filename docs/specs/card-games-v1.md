@@ -30,7 +30,7 @@ A website where a **Player** creates a **Private Room** for Tien Len, Blackjack 
 12. As a Player, I want to leave a Room, with a warning during play, so that I do not lose my seat by accident.
 13. As a Player, I want the Host role to pass to the next connected Player when the Host leaves or times out, so that the Room can go on.
 
-The Host also chooses the maximum number of Players and the response time when creating a Room. Stories for this are in https://github.com/lamhpham/boardgames/issues/22.
+The Host also chooses the maximum number of Players and the response time when creating a Room, and can change both while nothing is being played. Stories for this are in https://github.com/lamhpham/boardgames/issues/22.
 
 ### Turns and connection
 
@@ -102,9 +102,9 @@ The Host also chooses the maximum number of Players and the response time when c
   ```
 
 - **The server decides everything.** Clients send intentions, and each Player receives only their own view. The server shuffles with a cryptographic random source.
-- **Client messages:** create, join, leave, ready, start and act. Create carries the Game and the Room settings. Each is answered with an error message or nothing. The server sends an identity on connection and a full Room view after every change.
+- **Client messages:** create, join, leave, ready, settings, start and act. Create carries the Game and the Room settings, and settings carries both new values. Each is answered with an error message or nothing. The server sends an identity on connection and a full Room view after every change.
 - **Identity:** the browser keeps a secret token, which it makes itself or, where it cannot, gets from the server. The public id and random name are derived from it, so the server stores no accounts.
-- **Room settings:** maximum Players, from the Game's minimum of 2 to its limit, and response time, which is 10, 20 or 30 seconds or no limit. The defaults are the Game's limit and 20 seconds. The Host chooses them when creating the Room, the server checks them, and the Room view shows them to everyone.
+- **Room settings:** maximum Players, from the Game's minimum of 2 to its limit, and response time, which is 10, 20 or 30 seconds or no limit. The defaults are the Game's limit and 20 seconds. The Host chooses them when creating the Room and can change them while no Match is active and no Round is being played. In Tien Len that includes the wait between Rounds, and the wait carries on. A change keeps everyone's readiness, and the maximum cannot go below the number of seated Players. The server checks the values and that the sender is the Host, and the Room view shows them to everyone.
 - **Clock:** the response time covers each turn and each Blackjack bet. With no limit no turn clock runs, and a connected Player is waited for however long it takes. A lost seat is still freed after 30 seconds, and the next Round is still dealt after 15 seconds. Automatic moves are: pass, or the lowest card when leading (Tien Len); the minimum bet, then stand (Blackjack); check, or else fold (Poker).
 - **Leaving:** pressing Leave acts at once and disconnection acts after 30 seconds. The Player places last in Tien Len and is Eliminated in Blackjack and Poker. Chips already in a Poker pot stay there.
 - **Rooms:** one Game per Room, with at most 4 seats for Tien Len and 6 for the others, or fewer if the Host chose so. A Room closes when it has no Players.

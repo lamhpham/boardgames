@@ -39,6 +39,70 @@ test('a room has the seats of its game unless the host chose fewer', () => {
   expect(room.players.map((p) => p.id)).toEqual(['a', 'c', 'd']);
 });
 
+const CHANGED = { maxPlayers: 3, responseSeconds: 10 } as const;
+
+test('the host changes the settings before the first round, and everyone sees them and stays ready', () => {
+  const room = roomWith('blackjack', 'a', 'b', 'c');
+  room.setReady('c', false);
+  room.changeSettings('a', CHANGED);
+  for (const id of ['a', 'b', 'c']) {
+    expect(room.view(id)).toMatchObject({ settings: CHANGED, players: [{ id: 'a' }, { id: 'b', ready: true }, { id: 'c', ready: false }] });
+  }
+  expect(() => room.join('d', 'd')).toThrow('This room is full.');
+  room.setReady('c', true);
+  room.start('a');
+  expect(room.view('b').msLeft).toBe(10_000);
+});
+
+test('only the current host may change the settings', () => {
+  const room = roomWith('poker', 'a', 'b', 'c');
+  expect(() => room.changeSettings('b', CHANGED)).toThrow('Only the host');
+  room.leave('a');
+  expect(() => room.changeSettings('c', CHANGED)).toThrow('Only the host');
+  expect(room.view('b').settings).toEqual(defaultSettings('poker'));
+  room.changeSettings('b', CHANGED);
+  expect(room.view('c').settings).toEqual(CHANGED);
+});
+
+test('the maximum can go down to the number of seated players, but not below it', () => {
+  const room = roomWith('poker', 'a', 'b', 'c');
+  expect(() => room.changeSettings('a', { maxPlayers: 2, responseSeconds: 10 })).toThrow('3 players are seated, so the maximum cannot be 2.');
+  expect(room.view('a').settings).toEqual(defaultSettings('poker'));
+  room.changeSettings('a', CHANGED);
+  expect(room.view('a').settings).toEqual(CHANGED);
+});
+
+test.each(['blackjack', 'poker'] as const)('the settings stay the same during a %s match, also between its rounds, and can change after it', (game) => {
+  const room = roomWith(game, 'a', 'b');
+  room.start('a');
+  expect(() => room.changeSettings('a', CHANGED)).toThrow('while a match or round is being played');
+  finishRound(room);
+  expect(room.view('a').table).toMatchObject({ playing: false, matchActive: true });
+  expect(() => room.changeSettings('a', CHANGED)).toThrow('while a match or round is being played');
+  expect(room.view('a').settings).toEqual(defaultSettings(game));
+  room.leave('b');
+  room.changeSettings('a', CHANGED);
+  expect(room.view('a').settings).toEqual(CHANGED);
+});
+
+test('the settings can change between Tien Len rounds, and the wait carries on', () => {
+  const room = roomWith('tienlen', 'a', 'b');
+  startPlay(room);
+  expect(() => room.changeSettings('a', CHANGED)).toThrow('while a match or round is being played');
+  finishRound(room);
+  const round = roundOf(room);
+  jest.advanceTimersByTime(5000);
+  room.changeSettings('a', CHANGED);
+  expect(room.view('b')).toMatchObject({ settings: CHANGED, msLeft: 10_000, players: [{ id: 'a' }, { id: 'b', ready: true }] });
+  jest.advanceTimersByTime(9999);
+  expect(roundOf(room)).toBe(round);
+  jest.advanceTimersByTime(1);
+  expect(roundOf(room)).toBe(round + 1);
+  // A dealt instant win starts the next wait instead of a turn.
+  if (!room.view('a').table!.playing) startPlay(room);
+  expect(room.view('b').msLeft).toBe(10_000);
+});
+
 test('a dropped player keeps the seat for 30 seconds, then the host role moves on', () => {
   const room = roomWith('tienlen', 'a', 'b', 'c');
   room.disconnected('b');
