@@ -129,7 +129,7 @@ test('"ready" locks the Fleet, both see it, and placing ends once both are ready
   expect(() => arrange('b', VALID)).toThrow('Your fleet can no longer change.');
 });
 
-test('placing has 60 seconds of its own, which one ready Player does not restart, and nothing after it has a limit', () => {
+test('placing has 60 seconds of its own, which one ready Player does not restart, and the Response Time applies after it', () => {
   const { table, ready } = started();
   const { step } = table;
   expect(table.stepSeconds).toBe(60);
@@ -137,7 +137,7 @@ test('placing has 60 seconds of its own, which one ready Player does not restart
   expect(table).toMatchObject({ step, stepSeconds: 60 });
   ready('a');
   expect(table.step).not.toBe(step);
-  expect(table.stepSeconds).toBeNull();
+  expect(table.stepSeconds).toBeUndefined();
 });
 
 test('when time runs out, a valid Fleet stays and one with touching ships is replaced', () => {
@@ -193,6 +193,147 @@ test('before the result nothing about the other Fleet is in the view, and after 
   const both = { a: own('a'), b: own('b') };
   table.act('a', { type: 'giveUp' });
   for (const id of ['a', 'b']) expect(view(id).fleets).toEqual(both);
+});
+
+/** Both Fleets are placed, and a shoots first. Without another Fleet, b has the valid one above. */
+function shooting(fleet = VALID, chance = random) {
+  const game = started(chance);
+  game.arrange('a', VALID);
+  game.arrange('b', fleet);
+  ['a', 'b'].forEach(game.ready);
+  const fire = (id: string, ...names: string[]) => names.forEach((name) => game.table.act(id, { type: 'fire', square: sq(name) }));
+  return { ...game, fire };
+}
+const CARRIER = ['A1', 'B1', 'C1', 'D1', 'E1'];
+/** Every square of the valid Fleet, with its last ship last. */
+const ALL_SHIPS = [...CARRIER, 'A3', 'B3', 'C3', 'D3', 'A5', 'B5', 'C5', 'A7', 'B7', 'C7', 'A9', 'B9'];
+
+test('whoever goes first shoots first, a hit gives another turn, a miss passes it, and both see every Shot', () => {
+  const { table, view, fire } = shooting();
+  expect(view()).toMatchObject({ turn: 'a', shots: [] });
+  const steps = [table.step];
+  const shots: unknown[] = [];
+  for (const [by, name, hit, next] of [['a', 'C1', true, 'a'], ['a', 'J10', false, 'b'], ['b', 'J10', false, 'a'], ['a', 'D2', false, 'b'], ['b', 'B9', true, 'b']] as const) {
+    fire(by, name);
+    shots.push({ by, square: sq(name), hit });
+    for (const id of ['a', 'b']) expect(view(id)).toMatchObject({ playing: true, turn: next, shots });
+    // The Response Time starts again, also when the same Player shoots again.
+    expect(steps).not.toContain(table.step);
+    steps.push(table.step);
+  }
+});
+
+test('a Shot before both are ready, out of turn, off the grid or at a square already shot is refused and changes nothing', () => {
+  const early = started();
+  expect(() => early.table.act('a', { type: 'fire', square: 0 })).toThrow('Both fleets must be in place first.');
+  expect(early.view()).toMatchObject({ placing: true, shots: [] });
+
+  const { table, view, fire } = shooting();
+  fire('a', 'A1', 'J10');
+  fire('b', 'J10');
+  const { step } = table;
+  const before = [view('a'), view('b')];
+  expect(() => fire('b', 'E5')).toThrow('It is not your turn.');
+  for (const square of [-1, 100, 0.5, NaN, '5', null, undefined, [5]]) {
+    expect(() => table.act('a', { type: 'fire', square })).toThrow('That is not a square on the grid.');
+  }
+  // A hit and a miss.
+  for (const name of ['A1', 'J10']) expect(() => fire('a', name)).toThrow('You have already shot at that square.');
+  expect([view('a'), view('b')]).toEqual(before);
+  expect(table.step).toBe(step);
+});
+
+test('a ship appears whole to the other Player once it is sunk, and nothing around it is marked', () => {
+  const { view, fire, own } = shooting();
+  fire('a', ...CARRIER.slice(1));
+  expect(view('a').fleets).toEqual({ a: own('a') });
+  fire('a', 'A1');
+  expect(view('a').fleets).toEqual({ a: own('a'), b: [VALID[0]] });
+  expect(view('a')).toMatchObject({ turn: 'a', result: null });
+  expect(view('a').shots.map((shot) => shot.square).sort((x, y) => x - y)).toEqual(CARRIER.map(sq));
+  expect(view('b').fleets).toEqual({ b: VALID });
+});
+
+test('the view gives nothing away about a ship that is not sunk, also when it is hit', () => {
+  // The same Shots have the same outcome on both Fleets, although four ships lie elsewhere.
+  const views = [VALID, fleetWith(ship('battleship', 4, 'A3', true), ship('cruiser', 3, 'H4'), ship('submarine', 3, 'J7', true), ship('destroyer', 2, 'E9'))].map((fleet) => {
+    const { view, fire } = shooting(fleet);
+    fire('a', ...CARRIER, 'A3', 'J1');
+    return view('a');
+  });
+  expect(views[0]).toEqual(views[1]);
+  expect(views[0].fleets.b).toEqual([VALID[0]]);
+});
+
+test('the Round ends as soon as a Fleet is sunk, with 1 Point for who sank it, and both see both Fleets', () => {
+  const { table, view, fire } = shooting();
+  fire('a', 'J10');
+  fire('b', ...ALL_SHIPS.slice(0, -1));
+  expect(view()).toMatchObject({ playing: true, result: null, turn: 'b' });
+  fire('b', ALL_SHIPS.at(-1)!);
+  for (const id of ['a', 'b']) {
+    expect(view(id)).toMatchObject({ playing: false, turn: null, result: { winner: 'b', reason: 'sunk' }, points: { a: 0, b: 1 }, fleets: { a: VALID, b: VALID } });
+    expect(view(id).shots).toHaveLength(18);
+  }
+  expect(() => fire('b', 'J1')).toThrow('You are not in this round.');
+  table.start(['b', 'a']);
+  expect(view()).toMatchObject({ placing: true, turn: null, shots: [], points: { a: 0, b: 1 } });
+});
+
+test('giving up or leaving while shooting gives the win to the other Player, and shows both Fleets', () => {
+  for (const loser of ['a', 'b']) for (const reason of ['gaveUp', 'left']) {
+    const { table, view, fire } = shooting();
+    fire('a', 'A1');
+    const winner = loser === 'a' ? 'b' : 'a';
+    if (reason === 'left') table.leave(loser);
+    else table.act(loser, { type: 'giveUp' });
+    expect(view(winner)).toMatchObject({ playing: false, turn: null, result: { winner, reason }, fleets: { a: VALID, b: VALID } });
+    expect(view(winner).points[winner]).toBe(1);
+  }
+});
+
+test('when time runs out, a random Shot at a free square follows the same rules', () => {
+  let draw = random;
+  const limits: number[] = [];
+  const { table, view, fire } = shooting(VALID, (limit) => {
+    limits.push(limit);
+    return draw(limit);
+  });
+  fire('a', 'A1', 'B1');
+  limits.length = 0;
+  // The first free square, which is a hit, and then the last one.
+  draw = () => 0;
+  table.timeout();
+  expect(view()).toMatchObject({ turn: 'a' });
+  draw = (limit) => limit - 1;
+  table.timeout();
+  expect(view()).toMatchObject({ turn: 'b' });
+  table.timeout();
+  expect(view().shots.slice(2)).toEqual([{ by: 'a', square: sq('C1'), hit: true }, { by: 'a', square: sq('J10'), hit: false }, { by: 'b', square: sq('J10'), hit: false }]);
+  expect(limits).toEqual([98, 97, 100]);
+  // It can also sink the last ship: 65 free squares come before B9.
+  fire('a', ...ALL_SHIPS.slice(3, -1));
+  draw = () => 65;
+  table.timeout();
+  expect(view()).toMatchObject({ playing: false, result: { winner: 'a', reason: 'sunk' }, points: { a: 1 } });
+});
+
+test.each(['chosen', 'automatic'])('random Rounds with %s Shots always end with a sunk Fleet', (kind) => {
+  for (let round = 0; round < 50; round++) {
+    const { table, view, ready } = started();
+    if (kind === 'chosen') ['a', 'b'].forEach(ready);
+    const free: Record<string, number[]> = { a: [], b: [] };
+    for (const id of ['a', 'b']) free[id] = Array.from({ length: 100 }, (_, i) => i).sort(() => Math.random() - 0.5);
+    // Every step fires one Shot, except the end of placing.
+    for (let step = 0; step < 201 && table.playing; step++) {
+      if (kind === 'automatic') table.timeout();
+      else table.act(view().turn!, { type: 'fire', square: free[view().turn!].pop() });
+    }
+    const { playing, result, shots, points } = view();
+    expect({ playing, reason: result?.reason }).toEqual({ playing: false, reason: 'sunk' });
+    expect(shots.filter((shot) => shot.hit && shot.by === result!.winner)).toHaveLength(17);
+    expect(points[result!.winner!]).toBe(1);
+  }
 });
 
 test('an unknown move and a stranger are refused', () => {

@@ -49,6 +49,9 @@
   --sea-text: #a9c6da;
   --wake: rgb(4 14 26 / 0.55);
   --clash: rgb(226 45 60 / 0.6);
+  --scorch: rgb(240 90 40 / 0.22);
+  --buoy: #f3f8fc;
+  --under-fire: #e2574c;
   --display: 'Chakra Petch', 'Be Vietnam Pro', sans-serif;
   --card-w: 3.6rem;
   --chip-w: 1.3rem;
@@ -300,6 +303,23 @@ button:disabled, select[aria-disabled='true'] { opacity: 0.45; cursor: not-allow
 button.ship { cursor: grab; touch-action: none; }
 .ship.lifted { z-index: 1; cursor: grabbing; scale: 1.06; }
 .ship.touching::after { content: ''; position: absolute; inset: 8%; background: var(--clash); }
+.my-turn .sea { box-shadow: 0 0 0 3px var(--accent); }
+.under-fire .sea { box-shadow: 0 0 0 3px var(--under-fire); }
+.sea-squares { inset: 0; display: grid; grid-template: repeat(10, minmax(0, 1fr)) / repeat(10, minmax(0, 1fr)); touch-action: manipulation; }
+.sea-squares button { position: relative; min-width: 0; min-height: 0; padding: 0; border-radius: 0; background: none; box-shadow: none; cursor: default; }
+.sea-squares button:focus-visible { z-index: 1; outline-offset: -2px; }
+.sea-squares.shootable .unshot { cursor: crosshair; }
+@media (hover: hover) { .sea-squares.shootable .unshot:hover { background: color-mix(in srgb, var(--accent) 25%, transparent); } }
+.sea-squares .aimed { background: color-mix(in srgb, var(--accent) 30%, transparent); }
+.sea-squares i { position: absolute; }
+.sea-squares .burning { background: var(--scorch); }
+.burning i { inset: -22% 4% 14%; background-size: 100% 100%; image-rendering: pixelated; }
+/* Smaller, so that the wreck stays in view. */
+.wrecked i { inset: 14% 24% 24%; }
+/* A miss leaves a small buoy on the water. */
+.missed i { inset: 34%; background: var(--buoy); box-shadow: 0 0 0 clamp(1px, 0.25vmin, 2px) var(--deep), 0 0 0 clamp(2px, 0.6vmin, 5px) color-mix(in srgb, var(--sea-edge) 70%, transparent); }
+.sea-squares svg { display: block; width: 100%; fill: none; stroke: var(--accent); stroke-width: 1.6; }
+.sea-squares .cross { stroke: var(--buoy); stroke-width: 1; }
 
 dialog { padding: 1.25rem; border: 0; border-radius: 8px; background: var(--shell-2); color: var(--text); }
 .room-panel { flex: none; width: 100%; max-width: 26rem; margin: auto; border-radius: 8px; background: var(--shell); box-shadow: 0 12px 40px var(--shadow); overflow: clip; }
@@ -364,7 +384,7 @@ dialog > p + ul { margin-top: 0.7rem; }
   .outcome.over { font-size: 1.05rem; }
   .naval { padding: 0.4rem 0.6rem 0.5rem; }
   /* Room for a long name on two lines, so that a clock beside it never moves the sea. */
-  .captains li { min-height: 3.5rem; padding: 0.25rem 0.4rem; }
+  .captains li { min-height: 3.75rem; padding: 0.25rem 0.4rem; }
   .captains b:not(.time) { font-size: 0.85rem; }
   .orders { font-size: 0.85rem; }
   .waters { flex-direction: column; gap: 0.4rem; }

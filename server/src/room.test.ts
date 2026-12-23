@@ -1,4 +1,4 @@
-import { defaultSettings, type BattleshipView, type BlackjackView, type Chance, type GameId, type Settings, type TicTacToeView } from '@cards/engine';
+import { defaultSettings, shipSquares, type BattleshipView, type BlackjackView, type Chance, type GameId, type Settings, type TicTacToeView } from '@cards/engine';
 import { RECONNECT_MS, Room } from './room';
 
 beforeEach(() => jest.useFakeTimers());
@@ -748,7 +748,7 @@ test('who stays keeps the room and the points, and a new second player starts at
 const battleship = (room: Room, id = 'a') => room.view(id).table as BattleshipView;
 const fleetOf = (room: Room, id: string) => battleship(room, id).fleets[id];
 
-test.each([10, 20, 30, null] as const)('placing a Fleet takes at most 60 seconds with a response time of %s, and no clock runs after it', (responseSeconds) => {
+test.each([10, 20, 30, null] as const)('placing a Fleet takes at most 60 seconds with a response time of %s, which applies after it', (responseSeconds) => {
   const room = roomForTwo({ responseSeconds }, () => 0, 'battleship');
   room.start('a');
   expect(room.view('b').msLeft).toBe(60_000);
@@ -759,7 +759,9 @@ test.each([10, 20, 30, null] as const)('placing a Fleet takes at most 60 seconds
   jest.advanceTimersByTime(19_999);
   expect(battleship(room).placing).toBe(true);
   jest.advanceTimersByTime(1);
-  expect(room.view('b')).toMatchObject({ msLeft: null, table: { playing: true, placing: false } });
+  expect(room.view('b')).toMatchObject({ msLeft: responseSeconds && responseSeconds * 1000, table: { playing: true, placing: false, turn: 'a', shots: [] } });
+  if (responseSeconds !== null) return;
+  // With no limit, nobody shoots for a Player.
   const before = room.view('a');
   jest.advanceTimersByTime(24 * 60 * 60 * 1000);
   expect(room.view('a')).toEqual(before);
@@ -770,7 +772,7 @@ test('placing ends sooner when both are ready, and the next Battleship round fol
   room.start('a');
   room.act('a', { type: 'ready' });
   room.act('b', { type: 'ready' });
-  expect(room.view('a')).toMatchObject({ msLeft: null, table: { playing: true, placing: false } });
+  expect(room.view('a')).toMatchObject({ msLeft: 20_000, table: { playing: true, placing: false } });
   room.act('b', { type: 'giveUp' });
   expect(room.view('a')).toMatchObject({ msLeft: 15_000, table: { result: { winner: 'a', reason: 'gaveUp' }, points: { a: 1, b: 0 } } });
   jest.advanceTimersByTime(15_000);
@@ -790,4 +792,68 @@ test('coming back while placing finds the Fleet as it was, and 30 seconds away l
   room.disconnected('b');
   jest.advanceTimersByTime(30_000);
   expect(battleship(room)).toMatchObject({ playing: false, result: { winner: 'a', reason: 'left' }, points: { a: 1 } });
+});
+
+/** A Battleship Room in which both Fleets are placed. */
+function shooting(settings: Partial<Settings> = {}) {
+  const room = roomForTwo({ first: 'host', ...settings }, () => 0, 'battleship');
+  room.start('a');
+  ['a', 'b'].forEach((id) => room.act(id, { type: 'ready' }));
+  return room;
+}
+/** A square with a ship of this Player, or without one. */
+const squareOf = (room: Room, id: string, withShip: boolean) => {
+  const ships = fleetOf(room, id).flatMap(shipSquares);
+  return withShip ? ships[0] : Array.from({ length: 100 }, (_, square) => square).findLast((square) => !ships.includes(square))!;
+};
+
+test.each([['host', 'a'], ['other', 'b']] as const)('with the choice %s, that Player shoots first once the Fleets are placed', (first, id) => {
+  expect(battleship(shooting({ first }))).toMatchObject({ placing: false, turn: id });
+});
+
+test('the clock restarts after every Shot, a hit too, and running out of time fires one at random', () => {
+  const room = shooting({ responseSeconds: 10 });
+  jest.advanceTimersByTime(9000);
+  room.act('a', { type: 'fire', square: squareOf(room, 'b', true) });
+  expect(room.view('b')).toMatchObject({ msLeft: 10_000, table: { turn: 'a' } });
+  jest.advanceTimersByTime(9000);
+  room.act('a', { type: 'fire', square: squareOf(room, 'b', false) });
+  expect(room.view('b')).toMatchObject({ msLeft: 10_000, table: { turn: 'b' } });
+  // A refused Shot does not win time.
+  jest.advanceTimersByTime(4000);
+  expect(() => room.act('b', { type: 'fire', square: 100 })).toThrow('not a square');
+  expect(room.view('b').msLeft).toBe(6000);
+  jest.advanceTimersByTime(5999);
+  expect(battleship(room).shots).toHaveLength(2);
+  jest.advanceTimersByTime(1);
+  expect(battleship(room).shots).toHaveLength(3);
+  expect(battleship(room).shots[2]).toMatchObject({ by: 'b' });
+  expect(room.view('b').msLeft).toBe(10_000);
+});
+
+test('while a Player is away their Shots are fired for them, and after 30 seconds they lose the round', () => {
+  const room = shooting({ responseSeconds: null });
+  room.act('a', { type: 'fire', square: squareOf(room, 'b', false) });
+  const before = battleship(room, 'b');
+  room.disconnected('b');
+  jest.advanceTimersByTime(29_999);
+  room.reconnected('b');
+  jest.advanceTimersByTime(60_000);
+  expect(battleship(room, 'b')).toEqual(before);
+  room.disconnected('b');
+  jest.advanceTimersByTime(30_000);
+  expect(battleship(room)).toMatchObject({ playing: false, result: { winner: 'a', reason: 'left' }, points: { a: 1 } });
+
+  const timed = shooting({ responseSeconds: 10, first: 'other' });
+  timed.disconnected('b');
+  jest.advanceTimersByTime(10_000);
+  expect(battleship(timed)).toMatchObject({ playing: true, shots: [{ by: 'b' }] });
+});
+
+test('sinking a Fleet ends the round, and the next one follows after 15 seconds with new Fleets', () => {
+  const room = shooting();
+  for (const square of fleetOf(room, 'b').flatMap(shipSquares)) room.act('a', { type: 'fire', square });
+  expect(room.view('b')).toMatchObject({ msLeft: 15_000, table: { playing: false, result: { winner: 'a', reason: 'sunk' }, points: { a: 1, b: 0 } } });
+  jest.advanceTimersByTime(15_000);
+  expect(room.view('b')).toMatchObject({ msLeft: 60_000, table: { placing: true, round: 2, shots: [] } });
 });

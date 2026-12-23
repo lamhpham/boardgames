@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { createConnection, type AddressInfo } from 'node:net';
-import { defaultSettings, type GameId, type RoomView } from '@cards/engine';
+import { defaultSettings, shipSquares, type GameId, type RoomView, type Ship } from '@cards/engine';
 import { io as connect, type Socket } from 'socket.io-client';
 import { createApp } from './app';
 import type { Identity } from './identity';
@@ -377,7 +377,8 @@ test('a Tic-tac-toe room is for exactly two', async () => {
   expect(await a.send('create', { ...choice('tictactoe'), responseSeconds: 15 })).toMatch('Choose a response time');
 });
 
-test('two players place their Fleets, and each gets only their own until the round is over', async () => {
+/** Two Players in a Battleship Round, who place their Fleets. */
+async function fleetPair() {
   const [a, b] = [await player(), await player()];
   expect(await a.send('create', choice('battleship'))).toBeNull();
   expect(await b.send('join', a.state.room!.code)).toBeNull();
@@ -390,6 +391,11 @@ test('two players place their Fleets, and each gets only their own until the rou
     if (table?.game !== 'battleship') throw new Error('wrong game');
     return table;
   };
+  return { a, b, table };
+}
+
+test('two players place their Fleets, and each gets only their own until the round is over', async () => {
+  const { a, b, table } = await fleetPair();
   for (const p of [a, b]) expect(Object.keys(table(p).fleets)).toEqual([p.me.id]);
 
   const fleet = table(a).fleets[a.me.id];
@@ -412,4 +418,30 @@ test('two players place their Fleets, and each gets only their own until the rou
   expect(table(a)).toMatchObject({ result: { winner: a.me.id, reason: 'gaveUp' }, points: { [a.me.id]: 1, [b.me.id]: 0 } });
   expect(table(a).fleets).toEqual(table(b).fleets);
   expect(table(a).fleets[a.me.id]).toEqual(fleet);
+});
+
+test('two players shoot until a Fleet is sunk, and each sees only the sunk ships of the other', async () => {
+  const { a, b, table } = await fleetPair();
+  for (const p of [a, b]) expect(await p.send('act', { type: 'ready' })).toBeNull();
+  await a.send('ready', true);
+  // Anyone may go first, because the server draws it.
+  const [first, second] = table(a).turn === a.me.id ? [a, b] : [b, a];
+  const fleet = table(second).fleets[second.me.id];
+  const [last, ...ships] = fleet;
+  expect(await second.send('act', { type: 'fire', square: 0 })).toBe('It is not your turn.');
+
+  const sunk: Ship[] = [];
+  for (const ship of [...ships, last]) {
+    // The view before the last Shot at each ship says nothing about where it is.
+    expect(table(first).fleets[second.me.id] ?? []).toEqual(fleet.filter((s) => sunk.includes(s)));
+    expect(Object.keys(table(second).fleets)).toEqual([second.me.id]);
+    for (const square of shipSquares(ship)) expect(await first.send('act', { type: 'fire', square })).toBeNull();
+    sunk.push(ship);
+  }
+  // Answered after the result was broadcast, so both have it.
+  await Promise.all([a.send('ready', true), b.send('ready', true)]);
+  expect(table(second)).toEqual(table(first));
+  expect(table(first)).toMatchObject({ playing: false, result: { winner: first.me.id, reason: 'sunk' }, points: { [first.me.id]: 1, [second.me.id]: 0 } });
+  expect(table(first).fleets[second.me.id]).toEqual(fleet);
+  expect(Object.keys(table(first).fleets)).toHaveLength(2);
 });

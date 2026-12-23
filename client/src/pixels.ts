@@ -89,14 +89,38 @@ const DRAW: Record<Ship['id'], (c: Ctx, L: number) => void> = {
   },
 };
 
-export const shipPicture = ({ id, length, upright }: Pick<Ship, 'id' | 'length' | 'upright'>) => {
+export const shipPicture = ({ id, length, upright }: Pick<Ship, 'id' | 'length' | 'upright'>, burnt = false) => {
   const long = length * SQUARE;
-  return picture(id + upright, upright ? SQUARE : long, upright ? long : SQUARE, (c) => {
+  return picture([id, upright, burnt].join(), upright ? SQUARE : long, upright ? long : SQUARE, (c) => {
     // The ships are drawn lying down, so an upright one is a quarter turn.
     if (upright) c.setTransform(0, 1, -1, 0, SQUARE, 0);
     DRAW[id](c, long);
+    if (burnt) char(c);
   });
 };
+
+/** Turns what is drawn into a black wreck that still glows here and there. */
+function char(c: Ctx) {
+  const image = c.getImageData(0, 0, c.canvas.width, c.canvas.height);
+  for (let i = 0; i < image.data.length; i += 4) {
+    const grey = (image.data[i] + image.data[i + 1] + image.data[i + 2]) / 3;
+    const n = noise(i);
+    const v = 14 + grey * (0.12 + n * 0.16);
+    image.data.set(n > 0.95 ? [255, 120 + n * 60, 30] : [v + 5, v, v + 2], i);
+  }
+  c.putImageData(image, 0, 0);
+}
+
+export const firePicture = () => picture('fire', SQUARE, SQUARE, (c) => {
+  for (const [color, half, height] of [['#c9331f', 6, 15], ['#f07a22', 4, 11], ['#ffd34d', 2, 7]] as const) {
+    for (let y = 0; y < height; y++) {
+      const t = y / height;
+      const width = Math.round(half * (t < 0.25 ? 0.75 + t : 1.15 - t) + (noise(y * 7 + half) - 0.5) * 1.6);
+      const lean = Math.round(Math.sin(y * 0.6) * t * 1.8);
+      if (width > 0) box(c, color, 8 - width + lean, 14 - y, width * 2);
+    }
+  }
+});
 
 /** The still water of a whole sea. */
 export function paintWater(c: Ctx, seed: number) {

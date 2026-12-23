@@ -15,6 +15,12 @@ export interface Ship {
   upright: boolean;
 }
 
+export interface Shot {
+  by: string;
+  square: number;
+  hit: boolean;
+}
+
 export interface BattleshipView {
   game: 'battleship';
   playing: boolean;
@@ -23,10 +29,12 @@ export interface BattleshipView {
   placing: boolean;
   turn: string | null;
   seats: { id: string; ready: boolean }[];
-  /** By Player: only the viewer's own Fleet before the result, and both after it. */
+  /** By Player: the viewer's own Fleet and the sunk ships of the other one, or both Fleets after the result. */
   fleets: Record<string, Ship[]>;
+  /** The Shots of both Players this Round, oldest first. A new one always comes at the end. */
+  shots: Shot[];
   points: Record<string, number>;
-  result: DuelResult<never> | null;
+  result: DuelResult<'sunk'> | null;
 }
 
 const rowOf = (square: number) => Math.floor(square / SEA_SIZE);
@@ -36,11 +44,13 @@ export const shipSquares = ({ length, square, upright }: Ship) => Array.from({ l
 
 const isNear = (a: number, b: number) => Math.abs(rowOf(a) - rowOf(b)) <= 1 && Math.abs(columnOf(a) - columnOf(b)) <= 1;
 const touch = (a: Ship, b: Ship) => shipSquares(a).some((x) => shipSquares(b).some((y) => isNear(x, y)));
+/** With the Shots that the other Player fired. */
+export const isSunk = (ship: Ship, shots: Shot[]) => shipSquares(ship).every((square) => shots.some((shot) => shot.square === square));
 /** The ships that lie on or beside another one, also diagonally. */
 export const touchingShips = (fleet: Ship[]) => fleet.filter((ship) => fleet.some((other) => other !== ship && touch(ship, other)));
 
-const isOnGrid = ({ length, square, upright }: Ship) =>
-  Number.isInteger(square) && square >= 0 && square < SEA_SIZE * SEA_SIZE && (upright ? rowOf(square) : columnOf(square)) + length <= SEA_SIZE;
+const isSquare = (square: unknown): square is number => Number.isInteger(square) && (square as number) >= 0 && (square as number) < SEA_SIZE * SEA_SIZE;
+const isOnGrid = ({ length, square, upright }: Ship) => isSquare(square) && (upright ? rowOf(square) : columnOf(square)) + length <= SEA_SIZE;
 
 function randomFleet(chance: Chance): Ship[] {
   const fleet: Ship[] = [];
@@ -65,21 +75,22 @@ function readFleet(sent: unknown): Ship[] {
   });
 }
 
-export class BattleshipTable extends Duel<never> implements Table<BattleshipView> {
+export class BattleshipTable extends Duel<'sunk'> implements Table<BattleshipView> {
   private placing = false;
   private fleets: Record<string, Ship[]> = {};
   private ready: string[] = [];
+  private shots: Shot[] = [];
 
   constructor(private readonly chance: Chance) {
     super();
   }
 
-  /** Nobody can shoot yet, so no turn needs a limit after placing. */
   get stepSeconds() {
-    return this.placing ? PLACING_SECONDS : null;
+    return this.placing ? PLACING_SECONDS : undefined;
   }
 
   timeout() {
+    if (this.turn) return this.fireAtRandom(this.turn);
     if (!this.placing) return;
     for (const id of this.order) if (touchingShips(this.fleets[id]).length) this.fleets[id] = randomFleet(this.chance);
     this.endPlacing();
@@ -93,7 +104,8 @@ export class BattleshipTable extends Duel<never> implements Table<BattleshipView
       placing: this.placing,
       turn: this.turn,
       seats: this.order.map((id) => ({ id, ready: this.ready.includes(id) })),
-      fleets: Object.fromEntries(Object.entries(this.fleets).filter(([id]) => id === viewer || this.result)),
+      fleets: Object.fromEntries(this.order.map((id) => [id, this.shipsFor(viewer, id)] as const).filter(([, ships]) => ships.length)),
+      shots: [...this.shots],
       points: this.points,
       result: this.result,
     };
@@ -102,12 +114,14 @@ export class BattleshipTable extends Duel<never> implements Table<BattleshipView
   protected setUp() {
     this.fleets = Object.fromEntries(this.order.map((id) => [id, randomFleet(this.chance)]));
     this.ready = [];
+    this.shots = [];
     this.placing = true;
     this.step++;
   }
 
   protected move(id: string, action: unknown) {
     const type = field(action, 'type');
+    if (type === 'fire') return this.fire(id, field(action, 'square'));
     if (type !== 'arrange' && type !== 'random' && type !== 'ready') throw new RuleError('Unknown move.');
     if (!this.placing || this.ready.includes(id)) throw new RuleError('Your fleet can no longer change.');
     if (type === 'arrange') this.fleets[id] = readFleet(field(action, 'fleet'));
@@ -119,13 +133,41 @@ export class BattleshipTable extends Duel<never> implements Table<BattleshipView
     }
   }
 
-  protected finish(...ending: Parameters<Duel<never>['finish']>) {
+  protected finish(...ending: Parameters<Duel<'sunk'>['finish']>) {
     this.placing = false;
     super.finish(...ending);
   }
 
+  private fireAtRandom(id: string) {
+    const free = Array.from({ length: SEA_SIZE * SEA_SIZE }, (_, square) => square).filter((square) => !this.shotsOf(id).some((shot) => shot.square === square));
+    this.fire(id, free[this.chance(free.length)]);
+  }
+
+  /** What a viewer may see of this Player's Fleet. */
+  private shipsFor(viewer: string, id: string) {
+    if (id === viewer || this.result) return this.fleets[id];
+    return this.fleets[id].filter((ship) => isSunk(ship, this.shotsOf(this.otherOf(id))));
+  }
+
+  private shotsOf(id: string) {
+    return this.shots.filter((shot) => shot.by === id);
+  }
+
   private endPlacing() {
     this.placing = false;
-    this.step++;
+    this.setTurn(this.order[0]);
+  }
+
+  private fire(id: string, square: unknown) {
+    if (this.placing) throw new RuleError('Both fleets must be in place first.');
+    if (id !== this.turn) throw new RuleError('It is not your turn.');
+    if (!isSquare(square)) throw new RuleError('That is not a square on the grid.');
+    if (this.shotsOf(id).some((shot) => shot.square === square)) throw new RuleError('You have already shot at that square.');
+    const other = this.otherOf(id);
+    const hit = this.fleets[other].some((ship) => shipSquares(ship).includes(square));
+    this.shots.push({ by: id, square, hit });
+    if (this.fleets[other].every((ship) => isSunk(ship, this.shotsOf(id)))) this.finish(id, 'sunk');
+    // A hit gives another turn.
+    else this.setTurn(hit ? id : other);
   }
 }
