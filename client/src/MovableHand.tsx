@@ -1,6 +1,6 @@
 import { useRef, useState, useSyncExternalStore, type CSSProperties, type PointerEvent } from 'react';
 import type { Card as CardId } from '@cards/engine';
-import { Card } from './Card';
+import { Card, fanTilt } from './Card';
 
 /** A pointer that moves less than this is a tap. */
 const SLOP = 7;
@@ -18,7 +18,9 @@ const clamp = (n: number, min: number, max: number) => Math.max(min, Math.min(ma
 
 interface Press {
   card: CardId;
-  /** Where the pointer went down. */
+  /** The only pointer that counts until it is up: a second finger must not end the drag. */
+  pointer: number;
+  /** Where it went down. */
   x: number;
   y: number;
   /** The pointer, from the corner of the card. */
@@ -30,7 +32,7 @@ interface Press {
 
 interface Drag {
   card: CardId;
-  /** Everything that moves, in Hand order. */
+  /** Everything that moves. */
   group: CardId[];
   /** The first card of the group, from the corner of the Hand. */
   x: number;
@@ -51,7 +53,7 @@ interface Props {
 export function MovableHand({ cards, selected, onToggle, onMove }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const press = useRef<Press | null>(null);
-  /** The pointer has already done its work, so the click that follows must do nothing. */
+  /** A pointer does its work when it goes up, so the click that follows must do nothing. */
   const handled = useRef(false);
   const [lastDrag, setDrag] = useState<Drag | null>(null);
   const phone = useSyncExternalStore(onLayoutChange, () => PHONE.matches);
@@ -59,18 +61,27 @@ export function MovableHand({ cards, selected, onToggle, onMove }: Props) {
   const upper = twoRows ? Math.ceil(cards.length / 2) : cards.length;
   // The dragged card can be played meanwhile, when time runs out. That ends the drag.
   const drag = lastDrag && cards.includes(lastDrag.card) ? lastDrag : null;
+  const group = drag ? inHandOrder(drag.group) : [];
   const shown = drag ? moved(drag) : cards;
+
+  /** Sort can change the order during a drag, and time running out can play a card of the group. */
+  function inHandOrder(group: CardId[]) {
+    return cards.filter((c) => group.includes(c));
+  }
 
   function moved({ group, to }: Drag) {
     const rest = cards.filter((c) => !group.includes(c));
-    return [...rest.slice(0, to), ...group.filter((c) => cards.includes(c)), ...rest.slice(to)];
+    return [...rest.slice(0, to), ...inHandOrder(group), ...rest.slice(to)];
   }
+
+  const columnsIn = (lower: boolean) => (lower ? cards.length - upper : upper);
 
   /** The place in the Hand for a card with its corner here. The steps are those of style.css. */
   function placeAt(x: number, y: number, card: HTMLElement) {
     const { clientWidth: width, clientHeight: height } = box.current!;
+    // Two thirds of the way down, not half, so that a card on its way along the upper row may sink a little.
     const lower = twoRows && y > (height - card.offsetHeight) * 0.66;
-    const count = lower ? cards.length - upper : upper;
+    const count = columnsIn(lower);
     const step = Math.min(card.offsetWidth * 0.68, (width - card.offsetWidth) / Math.max(count - 1, 1));
     const left = (width - card.offsetWidth - step * (count - 1)) / 2;
     return (lower ? upper : 0) + clamp(Math.round((x - left) / step), 0, count - 1);
@@ -81,20 +92,24 @@ export function MovableHand({ cards, selected, onToggle, onMove }: Props) {
     const from = press.current!;
     const { card } = from;
     if (!from.drag && Math.hypot(e.clientX - from.x, e.clientY - from.y) < SLOP) return null;
-    const group = from.drag?.group ?? (selected.includes(card) ? cards.filter((c) => selected.includes(c)) : [card]);
+    const group = inHandOrder(from.drag?.group ?? (selected.includes(card) ? selected : [card]));
+    const index = group.indexOf(card);
     const { offsetWidth: width, offsetHeight: height } = e.currentTarget;
-    const hand = box.current!.getBoundingClientRect();
-    const felt = box.current!.parentElement!.getBoundingClientRect();
-    const step = Math.min(width * GROUP_STEP, (hand.width - width) / Math.max(group.length - 1, 1));
-    // Always in full on the felt, 4 px from its edge, or the felt would scroll.
-    const x = clamp(e.clientX - from.gripX - group.indexOf(card) * step, felt.left + 4, felt.right - 4 - width - (group.length - 1) * step) - hand.left;
-    const y = clamp(e.clientY - from.gripY, felt.top + 4, felt.bottom - 4 - height) - hand.top;
-    return { card, group, x, y, step, to: Math.min(cards.length - group.length, placeAt(x, y, e.currentTarget)) };
+    const area = box.current!.getBoundingClientRect();
+    const table = box.current!.parentElement!.getBoundingClientRect();
+    const step = Math.min(width * GROUP_STEP, (area.width - width) / Math.max(group.length - 1, 1));
+    const left = e.clientX - from.gripX;
+    const top = e.clientY - from.gripY;
+    // Always in full on the table, 4 px from its edge, or the table would scroll.
+    const x = clamp(left - index * step, table.left + 4, table.right - 4 - width - (group.length - 1) * step) - area.left;
+    const y = clamp(top, table.top + 4, table.bottom - 4 - height) - area.top;
+    // The card under the finger lands there. A wide group stops at the edge of the table before the finger does.
+    const to = clamp(placeAt(left - area.left, top - area.top, e.currentTarget) - index, 0, cards.length - group.length);
+    return { card, group, x, y, step, to };
   }
 
   function stop() {
     press.current = null;
-    handled.current = true;
     setDrag(null);
   }
 
@@ -105,13 +120,14 @@ export function MovableHand({ cards, selected, onToggle, onMove }: Props) {
         const place = shown.indexOf(card);
         const lower = place >= upper;
         const column = lower ? place - upper : place;
-        const columns = lower ? cards.length - upper : upper;
-        const off = twoRows ? 0 : column - (columns - 1) / 2;
-        const dragged = drag?.group.includes(card);
+        const columns = columnsIn(lower);
+        const dragged = group.includes(card);
+        // Without capture, as when its card is played, the same pointer reaches other cards.
+        const follows = (e: PointerEvent) => press.current?.card === card && press.current.pointer === e.pointerId;
         const style: CSSProperties & Record<`--${string}`, number> = {
-          '--column': column, '--columns': columns, '--row': lower ? 1 : 0, '--z': place + (dragged ? cards.length : 0), rotate: off * 1.5 + 'deg', translate: `0 ${off ** 2 * 0.045}rem`,
+          '--column': column, '--columns': columns, '--row': lower ? 1 : 0, '--z': place + (dragged ? cards.length : 0), ...fanTilt(twoRows ? 0 : column - (columns - 1) / 2),
         };
-        if (drag && dragged) Object.assign(style, { left: drag.x + drag.group.indexOf(card) * drag.step, top: drag.y, rotate: 'none', translate: 'none' });
+        if (drag && dragged) Object.assign(style, { left: drag.x + group.indexOf(card) * drag.step, top: drag.y, rotate: 'none', translate: 'none' });
         return (
           <span
             key={card}
@@ -121,26 +137,27 @@ export function MovableHand({ cards, selected, onToggle, onMove }: Props) {
               if (!e.isPrimary || e.button !== 0) return;
               // From the start, or a quick mouse would be over another card before the drag begins.
               e.currentTarget.setPointerCapture(e.pointerId);
-              const hand = box.current!.getBoundingClientRect();
-              handled.current = false;
-              press.current = { card, x: e.clientX, y: e.clientY, gripX: e.clientX - hand.left - e.currentTarget.offsetLeft, gripY: e.clientY - hand.top - e.currentTarget.offsetTop, drag: null };
+              const area = box.current!.getBoundingClientRect();
+              handled.current = true;
+              press.current = { card, pointer: e.pointerId, x: e.clientX, y: e.clientY, gripX: e.clientX - area.left - e.currentTarget.offsetLeft, gripY: e.clientY - area.top - e.currentTarget.offsetTop, drag: null };
             }}
             onPointerMove={(e) => {
-              if (press.current?.card !== card || !e.isPrimary) return;
-              press.current.drag = dragTo(e);
-              setDrag(press.current.drag);
+              if (!follows(e)) return;
+              const next = dragTo(e);
+              press.current!.drag = next;
+              setDrag(next);
             }}
             onPointerUp={(e) => {
-              if (press.current?.card !== card || !e.isPrimary) return;
-              const { drag: end } = press.current;
+              if (!follows(e)) return;
+              const { drag: end } = press.current!;
               stop();
               // A tap is not left to the click: phones send none for a tap soon after a quick drag.
               if (end) onMove(moved(end));
               else onToggle(card);
             }}
             // Also follows a cancelled pointer. After a normal end there is nothing left to stop.
-            onLostPointerCapture={() => {
-              if (press.current?.card === card) stop();
+            onLostPointerCapture={(e) => {
+              if (follows(e)) stop();
             }}
           >
             <Card

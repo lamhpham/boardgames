@@ -34,14 +34,17 @@ export function Cards({ cards }: { cards: (CardId | null)[] }) {
   );
 }
 
-/** Your own Hand. With onToggle its cards can be selected. */
-export function Fan({ cards, selected = [], onToggle }: { cards: CardId[]; selected?: CardId[]; onToggle?: (card: CardId) => void }) {
+/** How a card lies in a fan, this many places from the middle. */
+export const fanTilt = (off: number) => ({ rotate: off * 1.5 + 'deg', translate: `0 ${off ** 2 * 0.045}rem` });
+
+/** Your own Hand. */
+export function Fan({ cards }: { cards: CardId[] }) {
   const middle = (cards.length - 1) / 2;
   return (
     <div className="fan spread" role="group" aria-label="Your hand" style={{ '--n': cards.length } as CSSProperties}>
       {cards.map((card, i) => (
-        <span key={card} style={{ rotate: (i - middle) * 1.5 + 'deg', translate: `0 ${(i - middle) ** 2 * 0.045}rem` }}>
-          <Card card={card} selected={selected.includes(card)} onClick={onToggle && (() => onToggle(card))} />
+        <span key={card} style={fanTilt(i - middle)}>
+          <Card card={card} />
         </span>
       ))}
     </div>

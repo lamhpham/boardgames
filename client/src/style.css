@@ -216,14 +216,12 @@ button:disabled, select[aria-disabled='true'] { opacity: 0.45; cursor: not-allow
 .watching { padding: 0 1rem; font-size: 0.85rem; text-align: center; }
 .status { min-height: 1.5rem; padding: 0 0.75rem; font-weight: 600; text-align: center; }
 .status:last-child { margin-bottom: 0.75rem; }
-.fan { padding: 1.4rem 1.5rem 2.4rem; --card-w: 6.4rem; }
+.fan { padding: 0.4rem 1.5rem 0.9rem; --card-w: 6.4rem; }
 .fan.spread { --gap: calc(var(--card-w) * -0.32); }
-.fan > :has(:focus-visible) { z-index: 1; }
 /* Inside the card and not gold, so it differs from a selected card. */
 .fan .card:focus-visible { outline-color: var(--go); outline-offset: -5px; }
 .fan .card { display: block; transition: transform 0.12s; }
 .fan .card[aria-pressed='true'] { transform: translateY(-1rem); box-shadow: 0 0 0 3px var(--accent), 0 4px 8px var(--shadow); }
-.fan:not(:has(button)) { padding-block: 0.4rem 0.9rem; }
 /* The Hand of Tien Len. MovableHand.tsx relies on the steps between its cards. */
 .fan.movable { --row-step: 0; position: relative; isolation: isolate; flex: none; height: calc(var(--card-w) * (1.4 + var(--row-step))); margin: 1.4rem 1.5rem 2.4rem; padding: 0; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .movable > span {
@@ -479,7 +477,7 @@ dialog > p + ul { margin-top: 0.7rem; }
   .held { --card-w: 1.75rem; }
   .middle { width: calc(100% - 13rem); }
   .backs { width: 4.4rem; margin-bottom: -0.9rem; --card-w: 1.7rem; }
-  .fan { --card-w: 4.9rem; padding: 1.1rem 1rem 2rem; }
+  .fan { --card-w: 4.9rem; padding-inline: 1rem; }
   .fan.movable { margin: 1.1rem 1rem 2rem; }
   .fan.in-two { --row-step: 0.74; margin-bottom: 0.5rem; }
   .status { font-size: 0.95rem; }
