@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { createConnection, type AddressInfo } from 'node:net';
 import type { RoomView } from '@cards/engine';
 import { io as connect, type Socket } from 'socket.io-client';
@@ -76,6 +77,26 @@ test('joining the room you already sit in works from a second tab, without a sec
   const other = await player();
   expect(await other.send('create', 'poker')).toBeNull();
   expect(await tab.send('join', other.state.room!.code)).toBe('Leave your current room first.');
+});
+
+test('a silent disconnection is noticed within 15 seconds, and never before 10', async () => {
+  const { socket } = await player();
+  // A second connection, because the limits are only announced while it opens.
+  socket.disconnect().connect();
+  const limits = await new Promise<{ pingInterval: number; pingTimeout: number }>((done) => socket.io.engine.once('handshake', done));
+  expect(limits.pingInterval + limits.pingTimeout).toBeLessThanOrEqual(15_000);
+  expect(limits.pingTimeout).toBeGreaterThanOrEqual(10_000);
+});
+
+test('two tabs that connect with the same new token are one player with one seat', async () => {
+  const host = await player();
+  expect(await host.send('create', 'poker')).toBeNull();
+  const { code } = host.state.room!;
+  const token = randomUUID();
+  const tabs = await Promise.all([player(token), player(token)]);
+  expect(tabs.map((tab) => tab.me.token)).toEqual([token, token]);
+  expect(await Promise.all(tabs.map((tab) => tab.send('join', code)))).toEqual([null, null]);
+  for (const { state } of tabs) expect(state.room!.players.map((p) => p.id)).toEqual([host.me.id, tabs[0].me.id]);
 });
 
 test('closing the app disconnects every player, even with a stalled connection', async () => {
