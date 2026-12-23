@@ -115,7 +115,7 @@ export function useGame(initial: GameName) {
     if (s.phase !== 'play' || s.turn !== 'bot') return;
     const timer = setTimeout(
       () => setS((now) => move(now, 'bot', now.game === 'ttt' ? botMark(now.cells, now.mark === 'X' ? 'O' : 'X') : botShot(now.fleet, now.shots.bot))),
-      1300,
+      1700,
     );
     return () => clearTimeout(timer);
   }, [s.phase, s.turn, s.log.length]);
